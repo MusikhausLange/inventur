@@ -35,4 +35,5 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 
 Reines HTML/JavaScript ohne Build-Schritt (`index.html`, `app.js`, Service Worker `sw.js`).
 Barcode-Erkennung: eingebauter `BarcodeDetector` des Browsers (Android/Chrome), sonst [ZXing](https://github.com/zxing-js/library) (`lib/zxing.min.js`, MIT-Lizenz, Version 0.21.3).
+Schriften: Archivo und Vollkorn (`fonts/`, SIL Open Font License), Farben im Musikhaus-Lange-Design (Anthrazit #212121, Gold #D5A73B, Weiß).
 Nach Änderungen an den Dateien in `sw.js` die Versionsnummer in `CACHE` erhöhen, damit die Handys die neue Version laden.

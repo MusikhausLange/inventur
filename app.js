@@ -235,7 +235,7 @@ function renderEval() {
   const miss = []; for (const [e, a] of master) if (!by.has(e) && Number(a.s) > 0) miss.push({ean: e, q: 0, a, s: Number(a.s)});
   const unk = list.filter(x => !x.a).length, diffs = list.filter(x => x.s != null && x.q !== x.s).length + miss.length;
   const pcs = list.reduce((t, x) => t + x.q, 0);
-  $('#kpis').innerHTML = [[fmt(list.length), 'Artikel gezählt'], [fmt(pcs), 'Stück gesamt'], [fmt(new Set(rows().map(d => d.area)).size), 'Lagerorte'],
+  $('#kpis').innerHTML = [[fmt(list.length), 'Artikel gezählt'], [fmt(pcs), 'Stück gesamt'], [fmt(new Set(rows().map(d => d.area)).size), 'Lager'],
     [fmt(new Set(rows().map(d => d.dev)).size), 'Geräte'], [master.size ? fmt(diffs) : '–', 'Abweichungen zum Bestand'], [fmt(unk), 'unbekannte Barcodes']]
     .map(([b, s], i) => `<div class="kpi"><b${i === 4 && diffs ? ' class="warn"' : ''}>${b}</b><span>${s}</span></div>`).join('');
   if (f === 'diff') list = list.filter(x => x.s != null && x.q !== x.s).concat(miss);
