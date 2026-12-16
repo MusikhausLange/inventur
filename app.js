@@ -177,11 +177,11 @@ async function camStart(auto) {
   $('#zoom').classList.toggle('hide', !zoomCaps);
   if (zoomCaps) setZoom(me.zoom === '2');
   camModeUI();
-  loop();
+  loop(++loopGen);
 }
 // byUser: the person switched the camera off, so don't start it again by itself
 function camStop(byUser) {
-  clearTimeout(loopT); loopT = 0;
+  clearTimeout(loopT); loopT = 0; loopGen++;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = track = null; torchOn = false; $('#torch').setAttribute('aria-pressed', 'false');
   $('#cam').classList.add('off');
@@ -198,7 +198,10 @@ async function setZoom(on) {
 function camAuto() { if (me.camOn && $('#zaehlen').classList.contains('on') && !document.hidden) camStart(true); }
 // Read a barcode from exactly the part of the picture inside the aiming frame
 // (the video is shown with object-fit: cover, so map screen pixels to video pixels).
-async function grab(own) {
+// own: a tap, search the whole frame thoroughly. full: whole frame, quick search.
+// Otherwise only a strip around the gold line (about 8× faster, so many more frames per second).
+let frameNo = 0;
+async function grab(own, full) {
   const v = $('#video');
   if (!stream || v.readyState < 2 || !v.videoWidth) return null;
   const vr = v.getBoundingClientRect(), ar = $('#cam .aim').getBoundingClientRect();
@@ -206,9 +209,10 @@ async function grab(own) {
   const ox = (vr.width - v.videoWidth * s) / 2, oy = (vr.height - v.videoHeight * s) / 2;
   let sx = (ar.left - vr.left - ox) / s, sy = (ar.top - vr.top - oy) / s, sw = ar.width / s, sh = ar.height / s;
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
+  if (!own && !full && wasm) { const h = sh * 0.35; sy += (sh - h) / 2; sh = h; }
   if (sw < 10 || sh < 10) return null;
   const c = own ? document.createElement('canvas') : cv, g = own ? c.getContext('2d') : cx;
-  const k = Math.min(1, (wasm ? 1600 : own ? 1000 : 720) / sw);
+  const k = Math.min(1, (wasm ? (full ? 1280 : 1600) : own ? 1000 : 720) / sw);
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   g.imageSmoothingQuality = 'high';
   g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
@@ -216,7 +220,7 @@ async function grab(own) {
     if (detector) { const r = await detector.detect(c); return r.length ? r[0].rawValue : null; }
     if (wasm) {
       const r = await ZXingWASM.readBarcodes(g.getImageData(0, 0, c.width, c.height),
-        {formats: WF, tryHarder: true, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1});
+        {formats: WF, tryHarder: !!own, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1});
       return r.length && r[0].isValid !== false ? r[0].text : null;
     }
     const Z = window.ZXing;
@@ -233,9 +237,10 @@ function camModeUI() {
   $('#cam').classList.toggle('tap', tap); $('#cam').classList.remove('ready');
   $('#cammsg').textContent = tap ? TAP_MSG : AUTO_MSG;
 }
-async function loop() {
-  if (!stream) return;
-  const code = busy ? null : await grab();
+let loopGen = 0;
+async function loop(gen) {
+  if (!stream || gen !== loopGen) return;
+  const code = busy ? null : await grab(false, ++frameNo % 4 === 0);
   const now = performance.now();
   if (me.cam === 'tap') {
     if (code) {
@@ -245,7 +250,10 @@ async function loop() {
       $('#cam').classList.remove('ready'); $('#cammsg').textContent = TAP_MSG;
     }
   } else if (code) seen(code);
-  if (stream) loopT = setTimeout(loop, 15);
+  if (!stream || gen !== loopGen) return;
+  // next camera frame as soon as it arrives (don't read the same frame twice)
+  const v = $('#video');
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => loop(gen)); else loopT = setTimeout(loop, 10, gen);
 }
 async function camTap(e) {
   if (me.cam !== 'tap' || !stream || busy || e.target.closest('.tools,.camstart')) return;
