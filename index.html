@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Inventur</title>
+<meta name="theme-color" content="#06222e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventur">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e6f4f9);--card:light-dark(#fff,#0c3242);--line:light-dark(#b9dbe6,#1b4a5c);--mut:light-dark(#3d5f6b,#9cc0cc);--hot:#ff2e7e;--ok:light-dark(#0a7a4f,#4fd39a)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,.big{font-weight:700;line-height:1.05;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(26px,6vw,36px)}h2{font-size:21px;margin-bottom:12px}
+header{padding:calc(12px + env(safe-area-inset-top)) max(16px,4vw,env(safe-area-inset-right)) 0 max(16px,4vw,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.st{font-size:13px;color:var(--mut)}
+nav{display:flex;gap:4px;padding:10px max(16px,4vw);overflow-x:auto;position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{flex:none}
+main{padding:0 max(16px,4vw) 40px;max-width:1240px}
+section{display:none}section.on{display:block}
+button,.btn{font:600 16px system-ui,-apple-system,sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+button.pri{background:var(--ink);color:var(--bg)}
+button.hot{background:var(--hot);border-color:var(--hot);color:#fff}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button:disabled{opacity:.5}
+input,select{font:16px system-ui,-apple-system,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 150px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px;border:1px solid var(--line)}
+#scan{font:700 clamp(20px,6vw,28px) ui-monospace,monospace;letter-spacing:.04em;min-height:56px;border-color:var(--ink)}
+.scanbox{background:var(--ink);color:var(--bg);border-radius:20px;padding:16px;margin-bottom:14px}
+.scanbox label{color:inherit;opacity:.8}
+.scanbox button{border-color:var(--bg);color:var(--bg)}
+.scanbox button.hot{border-color:var(--hot)}
+/* camera */
+#cam{position:relative;border-radius:14px;overflow:hidden;background:#000;margin-bottom:12px;aspect-ratio:4/3;max-height:52vh;width:100%}
+#cam video{width:100%;height:100%;object-fit:cover;display:block}
+#cam .aim{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px #0006;transition:border-color .15s}
+#cam .aim::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:var(--hot);opacity:.9}
+#cam.hit .aim{border-color:#4fd39a}
+#cam .tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+#cam .tools button{background:#0009;border-color:#fff;color:#fff;min-height:40px;padding:4px 12px;font-size:14px}
+#cam .msg{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000}
+.hit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center}
+.hit .name{font-weight:600;font-size:19px;line-height:1.25}
+.hit .meta{font-size:14px;color:var(--mut)}
+.qty{display:flex;gap:6px;align-items:center;grid-row:span 2}
+.qty input{width:84px;text-align:center;font:700 24px system-ui,sans-serif}
+.qty button{min-width:50px;font-size:22px;padding:4px}
+@media(max-width:420px){.hit{grid-template-columns:1fr}.qty{grid-row:auto}}
+.flash{animation:fl .5s}
+@keyframes fl{from{background:var(--hot);color:#fff}}
+@media(prefers-reduced-motion:reduce){.flash{animation:none}}
+.warn{color:var(--hot);font-weight:600}
+.okc{color:var(--ok);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--line)}
+.kpi b{display:block;font:700 32px system-ui,sans-serif;line-height:1.1}
+.kpi span{font-size:14px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px 6px;border-bottom:2px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td input{min-height:40px;width:80px;text-align:right}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);max-width:min(440px,92vw);padding:20px}
+dialog::backdrop{background:#06222e99}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
+.toast.on{opacity:1}
+.recent{list-style:none;padding:0;margin:0}
+.recent li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.hide{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}td.n{text-align:start}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Inventur</h1>
+  <div class="st" id="status"></div>
+</header>
+<nav role="tablist">
+  <button role="tab" data-t="zaehlen" aria-selected="true">Zählen</button>
+  <button role="tab" data-t="liste">Erfasst</button>
+  <button role="tab" data-t="auswertung">Auswertung &amp; Export</button>
+  <button role="tab" data-t="stamm">Artikelstamm</button>
+  <button role="tab" data-t="setup">Einstellungen</button>
+</nav>
+<main>
+
+<section id="zaehlen" class="on">
+  <div class="scanbox">
+    <div class="row" style="margin-bottom:10px">
+      <div><label for="area">Lagerort / Zählbereich</label><input id="area" list="areas" placeholder="z. B. Regal A1" autocomplete="off"></div>
+      <div style="flex:0 1 150px"><label for="mode">Pro Scan</label>
+        <select id="mode"><option value="1">+1 zählen</option><option value="ask">Menge eingeben</option></select></div>
+    </div>
+    <datalist id="areas"></datalist>
+
+    <div id="cam" class="hide">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="aim"></div>
+      <div class="tools"><button type="button" id="torch" class="hide">Licht</button><button type="button" id="camoff">Schließen</button></div>
+      <div class="msg" id="cammsg">Barcode in den Rahmen halten</div>
+    </div>
+
+    <form id="scanform" autocomplete="off">
+      <label for="scan">Barcode scannen oder eintippen, dann Enter</label>
+      <input id="scan" inputmode="numeric" enterkeyhint="go" placeholder="EAN / Artikelnummer">
+    </form>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="hot" id="camon">Kamera-Scanner starten</button>
+      <button type="button" id="undo">Letzten Scan zurück</button>
+    </div>
+  </div>
+
+  <div class="card" id="last">
+    <div class="hit">
+      <div class="name" id="lname">Noch nichts gescannt</div>
+      <div class="qty hide" id="lqty">
+        <button type="button" id="minus" aria-label="Eins weniger">−</button>
+        <input id="lval" type="number" inputmode="numeric" min="0" aria-label="Menge">
+        <button type="button" id="plus" aria-label="Eins mehr">+</button>
+      </div>
+      <div class="meta" id="lmeta">Kamera-Scanner starten, oder einen Bluetooth-Handscanner koppeln und einfach losscannen.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Zuletzt in diesem Bereich</h2>
+    <ul class="recent" id="recent"></ul>
+  </div>
+</section>
+
+<section id="liste">
+  <div class="row" style="margin-bottom:12px">
+    <div><label for="lf">Suche</label><input id="lf" placeholder="EAN, Name oder Lagerort"></div>
+    <div><label for="lwho">Zähler</label><select id="lwho"><option value="">Alle</option></select></div>
+  </div>
+  <div class="scroll"><table class="stack" id="ltab"><thead><tr><th>Artikel</th><th>EAN</th><th>Lagerort</th><th>Zähler</th><th class="n">Menge</th><th></th></tr></thead><tbody></tbody></table></div>
+  <p class="st" id="lmore"></p>
+</section>
+
+<section id="auswertung">
+  <div class="card">
+    <h2>Zählungen der anderen Handys zusammenführen</h2>
+    <p>Jedes Handy tippt unten auf „Meine Zählung senden“ und schickt die Datei (Mail, WhatsApp, AirDrop) an das Gerät, das die Auswertung macht. Dort hier alle Dateien auswählen. Doppelt eingelesene Dateien werden nicht doppelt gezählt.</p>
+    <input type="file" id="mergefile" accept=".csv,text/csv,text/plain" multiple>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="row" style="margin-bottom:12px">
+    <div><label for="af">Anzeigen</label><select id="af">
+      <option value="all">Alle gezählten Artikel</option>
+      <option value="diff">Nur Abweichungen</option>
+      <option value="miss">Laut Bestand vorhanden, nicht gezählt</option>
+      <option value="unk">Unbekannte Barcodes</option></select></div>
+    <div><label for="as">Suche</label><input id="as" placeholder="EAN oder Name"></div>
+  </div>
+  <div class="row" style="margin-bottom:14px">
+    <button type="button" class="hot" id="exMine">Meine Zählung senden</button>
+    <button type="button" class="pri" id="exSum">CSV: Summe je Artikel</button>
+    <button type="button" id="exLoc">CSV: je Lagerort</button>
+  </div>
+  <div class="scroll"><table class="stack" id="atab"><thead><tr><th>Artikel</th><th>EAN</th><th class="n">Gezählt</th><th class="n">Bestand</th><th class="n">Differenz</th></tr></thead><tbody></tbody></table></div>
+  <p class="st" id="amore"></p>
+</section>
+
+<section id="stamm">
+  <div class="card">
+    <h2>Artikelstamm laden</h2>
+    <p>CSV-Export aus der Warenwirtschaft (z. B. ShopMaster) wählen. Nötig ist nur die Spalte mit dem Barcode, Artikelnummer, Bezeichnung und Bestand machen die Auswertung schöner. Trennzeichen und Umlaute werden automatisch erkannt. Der Artikelstamm muss auf jedem Handy einmal geladen werden.</p>
+    <input type="file" id="mfile" accept=".csv,.txt,text/csv,text/plain">
+    <div id="map" class="hide" style="margin-top:14px">
+      <div class="row">
+        <div><label for="cE">Barcode / EAN</label><select id="cE"></select></div>
+        <div><label for="cA">Artikelnummer</label><select id="cA"></select></div>
+        <div><label for="cN">Bezeichnung</label><select id="cN"></select></div>
+        <div><label for="cS">Bestand (Soll)</label><select id="cS"></select></div>
+      </div>
+      <p class="st" id="mprev"></p>
+      <button type="button" class="pri" id="mgo">Artikelstamm übernehmen</button>
+    </div>
+  </div>
+  <div class="card"><h2>Aktuell geladen</h2><p id="minfo"></p></div>
+</section>
+
+<section id="setup">
+  <div class="card">
+    <h2>Dieses Gerät</h2>
+    <label for="who">Name des Zählers (steht bei jedem Scan dabei)</label>
+    <input id="who" placeholder="z. B. Lisa">
+    <p class="st">Alle Daten bleiben auf diesem Handy, bis ihr sie exportiert. Tipp: Seite über das Browser-Menü „Zum Startbildschirm hinzufügen“, dann startet sie wie eine App und läuft auch ohne Internet.</p>
+  </div>
+  <div class="card">
+    <h2>Scanner</h2>
+    <label for="beepOn">Ton bei jedem Scan</label>
+    <select id="beepOn"><option value="1">An</option><option value="0">Aus</option></select>
+  </div>
+  <div class="card">
+    <h2>Neue Inventur</h2>
+    <p>Löscht alle Zählungen auf diesem Handy, auch zusammengeführte. Der Artikelstamm bleibt. Vorher exportieren!</p>
+    <button type="button" class="hot" id="reset">Alle Zählungen löschen</button>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dt"></h2><p id="dx"></p>
+  <input id="dq" type="number" inputmode="numeric" class="hide" min="0">
+  <div class="row" style="margin-top:14px"><button value="no">Abbrechen</button><button value="ok" class="pri">OK</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="lib/zxing.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
