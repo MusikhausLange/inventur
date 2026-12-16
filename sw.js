@@ -1,5 +1,5 @@
 // Offline cache: serves the app from cache, refreshes it in the background.
-const CACHE = 'inventur-v1';
+const CACHE = 'inventur-v2';
 const FILES = ['./', 'index.html', 'app.js', 'lib/zxing.min.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

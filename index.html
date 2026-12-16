@@ -99,7 +99,7 @@ dialog::backdrop{background:#06222e99}
 <section id="zaehlen" class="on">
   <div class="scanbox">
     <div class="row" style="margin-bottom:10px">
-      <div><label for="area">Lagerort / Zählbereich</label><input id="area" list="areas" placeholder="z. B. Regal A1" autocomplete="off"></div>
+      <div><label for="area">Lager-Nr.</label><input id="area" list="areas" inputmode="numeric" placeholder="z. B. 401" autocomplete="off"></div>
       <div style="flex:0 1 150px"><label for="mode">Pro Scan</label>
         <select id="mode"><option value="1">+1 zählen</option><option value="ask">Menge eingeben</option></select></div>
     </div>
@@ -114,7 +114,7 @@ dialog::backdrop{background:#06222e99}
 
     <form id="scanform" autocomplete="off">
       <label for="scan">Barcode scannen oder eintippen, dann Enter</label>
-      <input id="scan" inputmode="numeric" enterkeyhint="go" placeholder="EAN / Artikelnummer">
+      <input id="scan" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Barcode / EAN">
     </form>
     <div class="row" style="margin-top:10px">
       <button type="button" class="hot" id="camon">Kamera-Scanner starten</button>
@@ -143,9 +143,9 @@ dialog::backdrop{background:#06222e99}
 <section id="liste">
   <div class="row" style="margin-bottom:12px">
     <div><label for="lf">Suche</label><input id="lf" placeholder="EAN, Name oder Lagerort"></div>
-    <div><label for="lwho">Zähler</label><select id="lwho"><option value="">Alle</option></select></div>
+    <div><label for="lwho">Erfasser</label><select id="lwho"><option value="">Alle</option></select></div>
   </div>
-  <div class="scroll"><table class="stack" id="ltab"><thead><tr><th>Artikel</th><th>EAN</th><th>Lagerort</th><th>Zähler</th><th class="n">Menge</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="stack" id="ltab"><thead><tr><th>Artikel</th><th>EAN</th><th>Lager</th><th>Erfasser</th><th class="n">Menge</th><th></th></tr></thead><tbody></tbody></table></div>
   <p class="st" id="lmore"></p>
 </section>
 
@@ -166,7 +166,8 @@ dialog::backdrop{background:#06222e99}
   </div>
   <div class="row" style="margin-bottom:14px">
     <button type="button" class="hot" id="exMine">Meine Zählung senden</button>
-    <button type="button" class="pri" id="exSum">CSV: Summe je Artikel</button>
+    <button type="button" class="pri" id="exSM">ShopMaster-Datei (stocktaking.csv)</button>
+    <button type="button" id="exSum">CSV: Summe je Artikel</button>
     <button type="button" id="exLoc">CSV: je Lagerort</button>
   </div>
   <div class="scroll"><table class="stack" id="atab"><thead><tr><th>Artikel</th><th>EAN</th><th class="n">Gezählt</th><th class="n">Bestand</th><th class="n">Differenz</th></tr></thead><tbody></tbody></table></div>
@@ -195,9 +196,19 @@ dialog::backdrop{background:#06222e99}
 <section id="setup">
   <div class="card">
     <h2>Dieses Gerät</h2>
-    <label for="who">Name des Zählers (steht bei jedem Scan dabei)</label>
-    <input id="who" placeholder="z. B. Lisa">
+    <label for="who">Erfasser-Nr. (wie bei ScanTouch, z. B. 019)</label>
+    <input id="who" placeholder="z. B. 019">
     <p class="st">Alle Daten bleiben auf diesem Handy, bis ihr sie exportiert. Tipp: Seite über das Browser-Menü „Zum Startbildschirm hinzufügen“, dann startet sie wie eine App und läuft auch ohne Internet.</p>
+  </div>
+  <div class="card">
+    <h2>ShopMaster-Export</h2>
+    <p class="st">Werte für die Datei „stocktaking.csv“, wie bisher bei ScanTouch.</p>
+    <div class="row">
+      <div><label for="sm-filiale">Filiale</label><input id="sm-filiale" inputmode="numeric"></div>
+      <div><label for="sm-risiko">Risiko</label><input id="sm-risiko" inputmode="numeric"></div>
+      <div><label for="sm-beleg">Nächste Belegnummer</label><input id="sm-beleg" inputmode="numeric"></div>
+    </div>
+    <p class="st">Jede Kombination aus Erfasser und Lager wird ein eigener Beleg. Nach dem Export zählt die Belegnummer automatisch weiter.</p>
   </div>
   <div class="card">
     <h2>Scanner</h2>

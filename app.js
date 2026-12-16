@@ -12,6 +12,7 @@ const norm = s => String(s ?? '').trim();
 let me = ls.get('inv.me', null);
 if (!me) { me = {dev: Math.random().toString(36).slice(2, 10), who: '', area: '', mode: '1', beep: '1'}; ls.set('inv.me', me); }
 if (me.beep == null) me.beep = '1';
+if (me.filiale == null) Object.assign(me, {filiale: '123', risiko: '123', beleg: '98'});
 let counts = new Map(ls.get('inv.counts', []));   // id -> {ean, area, qty, who, dev, ts}
 let master = new Map();                            // ean -> {a, n, s}
 let masterInfo = null;
@@ -60,14 +61,18 @@ const saveCounts = () => ls.set('inv.counts', [...counts]);
 /* ---------- counting ---------- */
 function setQty(id, base, qty) {
   qty = Math.max(0, Math.round(Number(qty) || 0));
-  if (qty === 0) counts.delete(id); else counts.set(id, {ean: base.ean, area: base.area, who: base.who, dev: base.dev, qty, ts: Date.now()});
+  const old = counts.get(id), now = Date.now();
+  if (qty === 0) counts.delete(id);
+  else counts.set(id, {ean: base.ean, area: base.area, who: base.who, dev: base.dev, qty, ts: now, t0: (old && old.t0) || base.t0 || now});
   saveCounts(); renderAll();
 }
 let lastId = null, busy = false;
 async function scanned(raw, fromCam) {
   let code = norm(raw).replace(/\s+/g, '');
   if (!code || busy) return;
-  const area = norm($('#area').value) || 'Ohne Bereich';
+  const area = norm($('#area').value);
+  if (!me.who) { beep(false); toast('Bitte zuerst unter Einstellungen die Erfasser-Nr. eintragen'); return; }
+  if (!area) { beep(false); toast('Bitte zuerst die Lager-Nr. eintragen'); $('#area').focus(); return; }
   const a = art(code); if (a && a.e) code = a.e;
   const id = idFor(area, code);
   const cur = counts.get(id), prev = cur ? cur.qty : 0;
@@ -266,12 +271,34 @@ function exportSum() {
   for (const [e, a] of master) if (!by.has(e) && Number(a.s) > 0) out.push([e, a.a, a.n, '0', num(a.s), num(-a.s)]);
   return out;
 }
-const DETAIL_HEAD = ['Lagerort', 'EAN', 'Artikelnummer', 'Bezeichnung', 'Menge', 'Zähler', 'Zeit', 'Geräte-ID'];
+const DETAIL_HEAD = ['Lagerort', 'EAN', 'Artikelnummer', 'Bezeichnung', 'Menge', 'Zähler', 'Zeit', 'Geräte-ID', 'Erstscan-ms'];
 function exportDetail(onlyMine) {
   const out = [DETAIL_HEAD];
   rows().filter(d => !onlyMine || d.dev === me.dev).sort((a, b) => a.area.localeCompare(b.area) || a.ean.localeCompare(b.ean))
-    .forEach(d => { const a = master.get(d.ean); out.push([d.area, d.ean, a ? a.a : '', a ? a.n : '', num(d.qty), d.who, new Date(d.ts).toLocaleString('de-DE'), d.dev]); });
+    .forEach(d => { const a = master.get(d.ean); out.push([d.area, d.ean, a ? a.a : '', a ? a.n : '', num(d.qty), d.who, new Date(d.ts).toLocaleString('de-DE'), d.dev, d.t0 || d.ts]); });
   return out;
+}
+// ShopMaster import format, exactly like the ScanTouch "stocktaking.csv":
+// one Beleg per Erfasser + Lager, one Pos per article in order of first scan.
+const p2 = n => String(n).padStart(2, '0');
+const dmy = d => p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2);
+const hm = d => p2(d.getHours()) + ':' + p2(d.getMinutes());
+function exportShopMaster() {
+  const groups = new Map();
+  for (const d of counts.values()) {
+    const k = d.who + '\u0000' + d.area;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(d);
+  }
+  const t = d => d.t0 || d.ts;
+  const belege = [...groups.values()].map(g => g.sort((a, b) => t(a) - t(b))).sort((a, b) => t(a[0]) - t(b[0]));
+  const now = new Date(), first = parseInt(me.beleg, 10) || 1;
+  const out = [['Pos', 'BelegNr', 'Filiale', 'Erfasser', 'Lager', 'Risiko', 'Barcode_EAN', 'Sollmenge', 'Menge', 'Datum', 'Zeit', 'ArtikelNummer', 'Scanzeitpunkt']];
+  belege.forEach((g, bi) => g.forEach((d, pi) => {
+    const s = new Date(t(d));
+    out.push([pi + 1, first + bi, me.filiale, d.who, d.area, me.risiko, d.ean, '0', d.qty, dmy(now), hm(now), '', dmy(s) + ' ' + hm(s) + ':' + p2(s.getSeconds())]);
+  }));
+  return {out, first, last: first + belege.length - 1, n: belege.length};
 }
 function download(name, rs) {
   const blob = new Blob([csv(rs)], {type: 'text/csv;charset=utf-8'});
@@ -349,7 +376,7 @@ async function mergeFiles(files) {
     const all = parseCSV(await readText(f));
     const h = (all[0] || []).map(x => x.trim());
     const ci = k => h.indexOf(k);
-    const [iA, iE, iQ, iW, iT, iD] = [ci('Lagerort'), ci('EAN'), ci('Menge'), ci('Zähler'), ci('Zeit'), ci('Geräte-ID')];
+    const [iA, iE, iQ, iW, iD, i0] = [ci('Lagerort'), ci('EAN'), ci('Menge'), ci('Zähler'), ci('Geräte-ID'), ci('Erstscan-ms')];
     if (iA < 0 || iE < 0 || iQ < 0 || iD < 0) { toast(`„${f.name}“ ist keine Zählungs-Datei dieser App`); continue; }
     const fileRows = all.slice(1).filter(r => norm(r[iD]) && norm(r[iE]));
     const devs = new Set(fileRows.map(r => norm(r[iD])));
@@ -362,7 +389,8 @@ async function mergeFiles(files) {
       const area = norm(r[iA]), ean = norm(r[iE]), qty = Number(norm(r[iQ]).replace(',', '.')) || 0;
       if (qty <= 0) continue;
       const id = idFor(area, ean, dev), prev = counts.get(id);
-      counts.set(id, {ean, area, qty: (prev ? prev.qty : 0) + qty, who: iW >= 0 ? norm(r[iW]) : dev, dev, ts: Date.now()});
+      const t0 = i0 >= 0 ? Number(r[i0]) || Date.now() : Date.now();
+      counts.set(id, {ean, area, qty: (prev ? prev.qty : 0) + qty, who: iW >= 0 ? norm(r[iW]) : dev, dev, ts: Date.now(), t0: prev ? Math.min(prev.t0, t0) : t0});
       added++;
     }
     devsIn += devs.size;
@@ -384,6 +412,17 @@ $('#area').oninput = () => { me.area = $('#area').value; ls.set('inv.me', me); r
 $('#mode').onchange = () => { me.mode = $('#mode').value; ls.set('inv.me', me); };
 $('#who').oninput = () => { me.who = norm($('#who').value); ls.set('inv.me', me); };
 $('#beepOn').onchange = () => { me.beep = $('#beepOn').value; ls.set('inv.me', me); };
+for (const k of ['filiale', 'risiko', 'beleg']) { const el = $('#sm-' + k); el.value = me[k]; el.oninput = () => { me[k] = norm(el.value); ls.set('inv.me', me); }; }
+$('#exSM').onclick = () => {
+  if (!counts.size) { toast('Noch nichts gezählt'); return; }
+  const r = exportShopMaster();
+  const raw = r.out.map(x => x.join(';')).join('\n') + '\n';
+  const blob = new Blob([raw], {type: 'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'stocktaking.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  me.beleg = String(r.last + 1); $('#sm-beleg').value = me.beleg; ls.set('inv.me', me);
+  toast(r.n === 1 ? `Beleg ${r.first} exportiert` : `Belege ${r.first}–${r.last} exportiert`);
+};
 $('#camon').onclick = camStart;
 $('#camoff').onclick = camStop;
 $('#torch').onclick = async () => { if (!track) return; torchOn = !torchOn; try { await track.applyConstraints({advanced: [{torch: torchOn}]}); } catch (e) { toast('Licht nicht verfügbar'); } };
