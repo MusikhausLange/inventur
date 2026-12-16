@@ -7,6 +7,7 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 ## Funktionen
 
 - **Live-Kamera-Scanner** (EAN-13, EAN-8, UPC, Code 128, Code 39, ITF, QR), mit Taschenlampe, wenn das Handy eine hat
+  - Wahlweise **automatisch** (sobald ein Barcode im Rahmen ist) oder **beim Antippen** des Kamerabilds, wie bei ScanTouch. Beim Antippen zählt jedes Tippen +1, auch wenn derselbe Artikel im Bild bleibt.
 - **Bluetooth-/USB-Handscanner** funktionieren auch: einfach koppeln und scannen
 - Zählen **je Lagerort**, wahlweise +1 pro Scan oder Menge eingeben, Rückgängig, Korrektur mit +/−
 - **Artikelstamm** als CSV laden (z. B. ShopMaster-Export), Spalten werden automatisch erkannt

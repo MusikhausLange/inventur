@@ -12,6 +12,7 @@ const norm = s => String(s ?? '').trim();
 let me = ls.get('inv.me', null);
 if (!me) { me = {dev: Math.random().toString(36).slice(2, 10), who: '', area: '', mode: '1', beep: '1'}; ls.set('inv.me', me); }
 if (me.beep == null) me.beep = '1';
+if (me.cam == null) me.cam = 'auto';
 if (me.filiale == null) Object.assign(me, {filiale: '123', risiko: '123', beleg: '98'});
 let counts = new Map(ls.get('inv.counts', []));   // id -> {ean, area, qty, who, dev, ts}
 let master = new Map();                            // ean -> {a, n, s}
@@ -149,7 +150,8 @@ async function camStart() {
     zx = new Z.MultiFormatReader(); zx.setHints(hints);
   }
   if (!detector && !zx) { toast('Barcode-Erkennung konnte nicht geladen werden'); camStop(); return; }
-  $('#cammsg').textContent = 'Barcode in den Rahmen halten';
+  camModeUI();
+  try { $('#cam').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); } catch (e) {}
   loop();
 }
 function camStop() {
@@ -158,29 +160,57 @@ function camStop() {
   stream = track = null; torchOn = false;
   $('#cam').classList.add('hide'); $('#camon').classList.remove('hide');
 }
+// Read a barcode from exactly the part of the picture inside the aiming frame
+// (the video is shown with object-fit: cover, so map screen pixels to video pixels).
+async function grab(own) {
+  const v = $('#video');
+  if (!stream || v.readyState < 2 || !v.videoWidth) return null;
+  const vr = v.getBoundingClientRect(), ar = $('#cam .aim').getBoundingClientRect();
+  const s = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  const ox = (vr.width - v.videoWidth * s) / 2, oy = (vr.height - v.videoHeight * s) / 2;
+  let sx = (ar.left - vr.left - ox) / s, sy = (ar.top - vr.top - oy) / s, sw = ar.width / s, sh = ar.height / s;
+  sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
+  if (sw < 10 || sh < 10) return null;
+  const c = own ? document.createElement('canvas') : cv, g = own ? c.getContext('2d') : cx;
+  const k = Math.min(1, 1000 / sw);
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  try {
+    if (detector) { const r = await detector.detect(c); return r.length ? r[0].rawValue : null; }
+    const Z = window.ZXing;
+    const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)));
+    try { return zx.decodeWithState(bmp).getText(); } catch (e) { return null; } finally { zx.reset(); }
+  } catch (e) { return null; }
+}
+let tapCode = '', tapAt = 0;
+const TAP_MSG = 'Barcode in den Rahmen halten, dann aufs Bild tippen', AUTO_MSG = 'Barcode in den Rahmen halten';
+function camModeUI() {
+  const tap = me.cam === 'tap';
+  $('#cam').classList.toggle('tap', tap); $('#cam').classList.remove('ready');
+  $('#cammsg').textContent = tap ? TAP_MSG : AUTO_MSG;
+}
 async function loop() {
   if (!stream) return;
-  const v = $('#video');
-  let code = null;
-  if (!busy && v.readyState >= 2 && v.videoWidth) {
-    try {
-      // only look at the aiming frame: centre band of the picture
-      const sw = v.videoWidth * .84, sh = v.videoHeight * .5, sx = v.videoWidth * .08, sy = v.videoHeight * .25;
-      const scale = Math.min(1, 1000 / sw);
-      cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
-      cx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-      if (detector) {
-        const r = await detector.detect(cv);
-        if (r.length) code = r[0].rawValue;
-      } else {
-        const Z = window.ZXing;
-        const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)));
-        try { code = zx.decodeWithState(bmp).getText(); } catch (e) { code = null; } finally { zx.reset(); }
-      }
-    } catch (e) {}
-  }
-  if (code) seen(code);
+  const code = busy ? null : await grab();
+  const now = performance.now();
+  if (me.cam === 'tap') {
+    if (code) {
+      if (code !== tapCode || !$('#cam').classList.contains('ready')) $('#cammsg').textContent = 'Antippen zum Erfassen: ' + code;
+      tapCode = code; tapAt = now; $('#cam').classList.add('ready');
+    } else if (now - tapAt > 500 && $('#cam').classList.contains('ready')) {
+      $('#cam').classList.remove('ready'); $('#cammsg').textContent = TAP_MSG;
+    }
+  } else if (code) seen(code);
   if (stream) loopT = setTimeout(loop, detector ? 60 : 90);
+}
+async function camTap(e) {
+  if (me.cam !== 'tap' || !stream || busy || e.target.closest('.tools')) return;
+  let code = performance.now() - tapAt < 600 ? tapCode : null;
+  if (!code) code = await grab(true);
+  if (!code) { beep(false); $('#cammsg').textContent = 'Kein Barcode im Rahmen erkannt'; return; }
+  const cam = $('#cam'); cam.classList.add('hit'); setTimeout(() => cam.classList.remove('hit'), 350);
+  $('#cammsg').textContent = 'Erfasst: ' + code;
+  scanned(code, true);
 }
 function seen(code) {
   const now = performance.now();
@@ -410,6 +440,9 @@ $('#scanform').onsubmit = e => { e.preventDefault(); scanned($('#scan').value); 
 $('#area').value = me.area; $('#mode').value = me.mode; $('#who').value = me.who; $('#beepOn').value = me.beep;
 $('#area').oninput = () => { me.area = $('#area').value; ls.set('inv.me', me); renderRecent(); };
 $('#mode').onchange = () => { me.mode = $('#mode').value; ls.set('inv.me', me); };
+$('#camMode').value = me.cam;
+$('#camMode').onchange = () => { me.cam = $('#camMode').value; ls.set('inv.me', me); camModeUI(); };
+$('#cam').addEventListener('click', camTap);
 $('#who').oninput = () => { me.who = norm($('#who').value); ls.set('inv.me', me); };
 $('#beepOn').onchange = () => { me.beep = $('#beepOn').value; ls.set('inv.me', me); };
 for (const k of ['filiale', 'risiko', 'beleg']) { const el = $('#sm-' + k); el.value = me[k]; el.oninput = () => { me[k] = norm(el.value); ls.set('inv.me', me); }; }

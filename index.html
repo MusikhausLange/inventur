@@ -51,14 +51,17 @@ label{font:600 14px var(--ui);color:var(--mut);display:block;margin-bottom:5px}
 #scan{font:700 clamp(22px,6.5vw,30px) var(--ui);letter-spacing:.06em;min-height:60px;border-color:var(--gold);background:var(--bg)}
 .scanbox{background:var(--deep);border-radius:4px;padding:16px;margin-bottom:14px;border:2px solid var(--gold)}
 /* camera */
-#cam{position:relative;border-radius:4px;overflow:hidden;background:#000;margin-bottom:12px;aspect-ratio:4/3;max-height:52vh;width:100%}
+#cam{position:relative;border-radius:4px;overflow:hidden;background:#000;margin-bottom:12px;aspect-ratio:1/1;max-height:64vh;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #cam video{width:100%;height:100%;object-fit:cover;display:block}
-#cam .aim{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:3px solid var(--gold);border-radius:6px;box-shadow:0 0 0 999px #000a;transition:border-color .15s}
+#cam .aim{position:absolute;left:5%;right:5%;top:20%;bottom:20%;border:4px solid var(--gold);border-radius:6px;box-shadow:0 0 0 999px #0009;transition:border-color .15s,background-color .15s}
+#cam.tap .aim{border-style:dashed}
+#cam.tap.ready .aim{border-style:solid;border-color:#fff;background:#D5A73B33}
 #cam .aim::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#fff;opacity:.85}
 #cam.hit .aim{border-color:#fff;border-width:5px}
 #cam .tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}
 #cam .tools button{background:#212121cc;min-height:40px;padding:4px 14px;font-size:14px}
-#cam .msg{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#fff;font:600 15px var(--ui);text-shadow:0 1px 3px #000}
+#cam .msg{position:absolute;left:8px;right:8px;bottom:10px;text-align:center;color:#fff;font:700 17px var(--ui);text-shadow:0 1px 3px #000}
+#cam.tap.ready .msg{color:var(--gold)}
 .hit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center}
 .hit .name{font-weight:700;font-stretch:75%;text-transform:uppercase;font-size:26px;line-height:1.05}
 .hit .meta{font:400 16px var(--txt);font-variant-numeric:lining-nums;color:var(--mut)}
@@ -116,6 +119,8 @@ dialog::backdrop{background:#000b}
       <div><label for="area">Lager-Nr.</label><input id="area" list="areas" inputmode="numeric" placeholder="z. B. 401" autocomplete="off"></div>
       <div style="flex:0 1 150px"><label for="mode">Pro Scan</label>
         <select id="mode"><option value="1">+1 zählen</option><option value="ask">Menge eingeben</option></select></div>
+      <div style="flex:1 1 200px"><label for="camMode">Kamera scannt</label>
+        <select id="camMode"><option value="auto">automatisch, sobald Barcode im Rahmen</option><option value="tap">erst beim Antippen des Bildes</option></select></div>
     </div>
     <datalist id="areas"></datalist>
 
