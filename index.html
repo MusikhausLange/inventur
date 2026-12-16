@@ -27,6 +27,7 @@ p{font-family:var(--txt);font-variant-numeric:lining-nums;font-size:17px;line-he
 header{padding:calc(14px + env(safe-area-inset-top)) max(16px,4vw,env(safe-area-inset-right)) 2px max(16px,4vw,env(safe-area-inset-left));display:flex;gap:4px 14px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between;border-top:6px solid var(--gold)}
 .brand{display:flex;align-items:flex-end;gap:16px}
 .brand img{height:52px;width:auto;display:block;margin:6px 0 2px}
+@media(max-width:600px){header{padding-top:calc(8px + env(safe-area-inset-top))}.brand img{height:38px;margin:2px 0 0}h1{font-size:30px}nav{padding-block:8px}nav button{min-height:40px;padding:6px 14px}}
 .brand h1{padding-left:16px;border-left:2px solid var(--gold);line-height:.9}
 .st{font:400 14px/1.4 var(--ui);color:var(--mut)}
 nav{display:flex;gap:6px;padding:12px max(16px,4vw);overflow-x:auto;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
@@ -48,27 +49,53 @@ label{font:600 14px var(--ui);color:var(--mut);display:block;margin-bottom:5px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
 .row>*{flex:1 1 150px}
 .card{background:var(--card);border-radius:4px;padding:18px;margin-bottom:14px;border-left:8px solid var(--gold)}
-#scan{font:700 clamp(22px,6.5vw,30px) var(--ui);letter-spacing:.06em;min-height:60px;border-color:var(--gold);background:var(--bg)}
-.scanbox{background:var(--deep);border-radius:4px;padding:16px;margin-bottom:14px;border:2px solid var(--gold)}
-/* camera */
-#cam{position:relative;border-radius:4px;overflow:hidden;background:#000;margin-bottom:12px;aspect-ratio:1/1;max-height:64vh;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+/* counting screen, laid out like ScanTouch: info bar, camera, list */
+.bleed{margin:-14px calc(-1 * max(16px,4vw)) 0}
+.bar{display:flex;align-items:stretch;background:var(--gold);color:var(--bg);font:600 17px var(--ui)}
+.bar>*{flex:1 1 auto;display:flex;align-items:baseline;justify-content:center;gap:6px;padding:10px 8px;min-height:50px}
+.bar button{border:0;border-radius:0;background:none;color:inherit;font:inherit;min-height:50px;padding:10px 8px}
+.bar button+button,.bar .bq{border-left:1px solid #2121214d}
+.bar b{font:700 22px var(--ui);font-stretch:75%}
+.bar button:focus-visible{outline:3px solid var(--bg);outline-offset:-4px}
+.bar.need #barLager{background:#fff;animation:pulse 1.2s infinite alternate}
+@keyframes pulse{to{background:var(--gold)}}
+#cam{position:relative;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:48vh;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #cam video{width:100%;height:100%;object-fit:cover;display:block}
-#cam .aim{position:absolute;left:5%;right:5%;top:20%;bottom:20%;border:4px solid var(--gold);border-radius:6px;box-shadow:0 0 0 999px #0009;transition:border-color .15s,background-color .15s}
-#cam.tap .aim{border-style:dashed}
-#cam.tap.ready .aim{border-style:solid;border-color:#fff;background:#D5A73B33}
-#cam .aim::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#fff;opacity:.85}
-#cam.hit .aim{border-color:#fff;border-width:5px}
-#cam .tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}
-#cam .tools button{background:#212121cc;min-height:40px;padding:4px 14px;font-size:14px}
-#cam .msg{position:absolute;left:8px;right:8px;bottom:10px;text-align:center;color:#fff;font:700 17px var(--ui);text-shadow:0 1px 3px #000}
+#cam.off video,#cam.off .aim,#cam.off .tools,#cam.off .msg{visibility:hidden}
+#cam .camstart{position:absolute;inset:0;margin:auto;width:max-content;height:56px;background:var(--gold);color:var(--bg);font-size:18px;padding:0 28px}
+#cam:not(.off) .camstart{display:none}
+#cam .aim{position:absolute;left:3%;right:3%;top:30%;bottom:30%;border-radius:6px;transition:background-color .15s}
+#cam .aim::after{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1px;background:var(--gold);box-shadow:0 0 10px var(--gold)}
+#cam.tap .aim::after{opacity:.55}
+#cam.tap.ready .aim{background:#D5A73B2e}
+#cam.tap.ready .aim::after,#cam.hit .aim::after{opacity:1;background:#fff;box-shadow:0 0 14px #fff;height:5px}
+#cam .tools{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:10px}
+#cam .tools button{width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;border:0;background:#212121b3;display:grid;place-items:center}
+#cam .tools button[aria-pressed=true]{background:var(--gold)}
+#cam .tools #camoff{margin-left:auto}
+#cam .tools #zoom{font:700 17px var(--ui);color:#fff}#cam .tools #zoom[aria-pressed=true]{color:var(--bg)}
+#cam .tools svg{width:26px;height:26px;fill:#fff}
+#cam .tools svg.line{fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#cam .tools button[aria-pressed=true] svg{fill:var(--bg)}#cam .tools button[aria-pressed=true] svg.line{fill:none;stroke:var(--bg)}
+#cam .msg{position:absolute;left:8px;right:8px;bottom:8px;text-align:center;color:#fff;font:700 16px var(--ui);text-shadow:0 1px 3px #000}
 #cam.tap.ready .msg{color:var(--gold)}
-.hit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center}
-.hit .name{font-weight:700;font-stretch:75%;text-transform:uppercase;font-size:26px;line-height:1.05}
-.hit .meta{font:400 16px var(--txt);font-variant-numeric:lining-nums;color:var(--mut)}
-.qty{display:flex;gap:6px;align-items:center;grid-row:span 2}
-.qty input{width:84px;text-align:center;font:700 26px var(--ui)}
-.qty button{min-width:50px;font-size:24px;padding:4px}
-@media(max-width:420px){.hit{grid-template-columns:1fr}.qty{grid-row:auto}}
+.manual{display:flex;gap:8px;padding:10px max(16px,4vw);background:var(--deep);border-bottom:1px solid var(--line)}
+#scan{flex:1;font:600 18px var(--ui);letter-spacing:.03em;min-height:48px;background:var(--bg)}
+.manual button{flex:none;min-width:64px;border-radius:8px}
+.phead{display:grid;grid-template-columns:minmax(0,1fr) 64px 120px;gap:6px;padding:14px max(16px,4vw) 6px;font:700 13px var(--ui);text-transform:uppercase;letter-spacing:.05em;color:var(--gold)}
+.phead span:nth-child(2){text-align:right;padding-right:10px}
+#plist{list-style:none;margin:0;padding:0}
+#plist li{display:grid;grid-template-columns:minmax(0,1fr) 64px 56px 56px;gap:6px;align-items:stretch;padding:4px max(16px,4vw);border-bottom:1px solid var(--line)}
+#plist li.empty{display:block;padding:18px max(16px,4vw);font:400 17px var(--txt);color:var(--mut)}
+#plist .pn{align-self:center;padding:6px 0}
+#plist .pn b{display:block;font:600 clamp(17px,5.2vw,22px)/1.15 var(--ui);font-stretch:88%;overflow-wrap:anywhere}
+#plist .pn small{display:block;font:400 14px var(--ui);color:var(--mut)}
+#plist .pn .chip{margin-left:6px;vertical-align:middle}
+#plist button{min-height:56px;padding:0;border-radius:6px;font:700 28px var(--ui)}
+#plist button.q{border:0;background:none;text-align:right;padding-right:10px;font:700 30px var(--ui);font-stretch:75%;color:#fff}
+#plist button.p{background:var(--gold);color:var(--bg)}
+#plist li.flash{animation:fl .7s}
+/* camera */
 .flash{animation:fl .6s}
 @keyframes fl{from{background:var(--gold);color:var(--bg)}}
 @media(prefers-reduced-motion:reduce){.flash{animation:none}}
@@ -91,9 +118,6 @@ dialog{border:0;border-radius:4px;border-left:8px solid var(--gold);background:v
 dialog::backdrop{background:#000b}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--gold);color:var(--bg);padding:10px 20px;border-radius:40px;font:700 15px var(--ui);opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20;text-align:center}
 .toast.on{opacity:1}
-.recent{list-style:none;padding:0;margin:0}
-.recent li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
-.recent li .big{font-size:30px;color:var(--gold)}
 .hide{display:none!important}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}td.n{text-align:start}}
 </style>
@@ -114,48 +138,31 @@ dialog::backdrop{background:#000b}
 <main>
 
 <section id="zaehlen" class="on">
-  <div class="scanbox">
-    <div class="row" style="margin-bottom:10px">
-      <div><label for="area">Lager-Nr.</label><input id="area" list="areas" inputmode="numeric" placeholder="z. B. 401" autocomplete="off"></div>
-      <div style="flex:0 1 150px"><label for="mode">Pro Scan</label>
-        <select id="mode"><option value="1">+1 zählen</option><option value="ask">Menge eingeben</option></select></div>
-      <div style="flex:1 1 200px"><label for="camMode">Kamera scannt</label>
-        <select id="camMode"><option value="auto">automatisch, sobald Barcode im Rahmen</option><option value="tap">erst beim Antippen des Bildes</option></select></div>
+  <div class="bleed">
+    <div class="bar">
+      <button type="button" id="barLager"><span>Lager</span> <b id="bLager">–</b></button>
+      <button type="button" id="barWho"><span>Erfasser</span> <b id="bWho">–</b></button>
+      <span class="bq"><span>Menge</span> <b id="bQty">0</b></span>
     </div>
     <datalist id="areas"></datalist>
-
-    <div id="cam" class="hide">
+    <div id="cam" class="off">
       <video id="video" playsinline muted autoplay></video>
       <div class="aim"></div>
-      <div class="tools"><button type="button" id="torch" class="hide">Licht</button><button type="button" id="camoff">Schließen</button></div>
-      <div class="msg" id="cammsg">Barcode in den Rahmen halten</div>
-    </div>
-
-    <form id="scanform" autocomplete="off">
-      <label for="scan">Barcode scannen oder eintippen, dann Enter</label>
-      <input id="scan" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Barcode / EAN">
-    </form>
-    <div class="row" style="margin-top:10px">
-      <button type="button" class="hot" id="camon">Kamera-Scanner starten</button>
-      <button type="button" id="undo">Letzten Scan zurück</button>
-    </div>
-  </div>
-
-  <div class="card" id="last">
-    <div class="hit">
-      <div class="name" id="lname">Noch nichts gescannt</div>
-      <div class="qty hide" id="lqty">
-        <button type="button" id="minus" aria-label="Eins weniger">−</button>
-        <input id="lval" type="number" inputmode="numeric" min="0" aria-label="Menge">
-        <button type="button" id="plus" aria-label="Eins mehr">+</button>
+      <div class="tools">
+        <button type="button" id="torch" class="hide" aria-label="Licht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg></button>
+        <button type="button" id="tapBtn" aria-label="Erst beim Antippen scannen" aria-pressed="false"><svg viewBox="0 0 24 24" class="line"><path d="M9.5 13V4.8a1.6 1.6 0 0 1 3.2 0V11m0-1.2a1.6 1.6 0 0 1 3.2 0V11m0-.4a1.6 1.6 0 0 1 3.2 0v4.6c0 3.6-2.4 6.6-6.2 6.6h-.6c-2.4 0-3.7-1-4.9-2.8l-2.7-4.1a1.5 1.5 0 0 1 2.4-1.8L9.5 15"/></svg></button>
+        <button type="button" id="zoom" class="hide" aria-label="Zoom" aria-pressed="false">2×</button>
+        <button type="button" id="camoff" aria-label="Kamera aus"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="meta" id="lmeta">Kamera-Scanner starten, oder einen Bluetooth-Handscanner koppeln und einfach losscannen.</div>
+      <button type="button" class="camstart" id="camon">Kamera starten</button>
+      <div class="msg" id="cammsg"></div>
     </div>
-  </div>
-
-  <div class="card">
-    <h2>Zuletzt in diesem Bereich</h2>
-    <ul class="recent" id="recent"></ul>
+    <form id="scanform" class="manual" autocomplete="off">
+      <input id="scan" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Barcode eintippen oder Handscanner" aria-label="Barcode">
+      <button type="submit" class="pri">OK</button>
+    </form>
+    <div class="phead"><span>Produkt</span><span>Menge</span><span>Aktion</span></div>
+    <ul id="plist"></ul>
   </div>
 </section>
 
@@ -231,8 +238,15 @@ dialog::backdrop{background:#000b}
   </div>
   <div class="card">
     <h2>Scanner</h2>
-    <label for="beepOn">Ton bei jedem Scan</label>
-    <select id="beepOn"><option value="1">An</option><option value="0">Aus</option></select>
+    <div class="row">
+      <div><label for="camMode">Kamera scannt</label>
+        <select id="camMode"><option value="auto">automatisch, sobald Barcode im Bild</option><option value="tap">erst beim Antippen des Bildes</option></select></div>
+      <div><label for="mode">Pro Scan</label>
+        <select id="mode"><option value="1">+1 zählen</option><option value="ask">Menge eingeben</option></select></div>
+      <div><label for="beepOn">Ton bei jedem Scan</label>
+        <select id="beepOn"><option value="1">An</option><option value="0">Aus</option></select></div>
+    </div>
+    <p class="st">Den Antippen-Modus könnt ihr auch direkt im Kamerabild mit dem Finger-Symbol umschalten.</p>
   </div>
   <div class="card">
     <h2>Neue Inventur</h2>
@@ -249,6 +263,7 @@ dialog::backdrop{background:#000b}
 </form></dialog>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="lib/zxing-wasm-reader.js" defer></script>
 <script src="lib/zxing.min.js" defer></script>
 <script src="app.js" defer></script>
 </body>

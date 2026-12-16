@@ -6,7 +6,9 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 
 ## Funktionen
 
-- **Live-Kamera-Scanner** (EAN-13, EAN-8, UPC, Code 128, Code 39, ITF, QR), mit Taschenlampe, wenn das Handy eine hat
+- **Live-Kamera-Scanner** (EAN-13, EAN-8, UPC, Code 128, Code 39, Code 93, Codabar, ITF) mit Taschenlampe, 2×-Zoom und Laserlinie. Die Kamera startet beim Öffnen von selbst, wenn sie zuletzt an war.
+  - Zählbildschirm wie bei ScanTouch: oben Lager, Erfasser und Menge (antippen zum Ändern), darunter die Liste mit − und +
+  - Tipp fürs iPhone: 2× antippen und das Handy etwa 25 cm vom Barcode weg halten. Die Hauptkamera wird bei unter 15–20 cm unscharf.
   - Wahlweise **automatisch** (sobald ein Barcode im Rahmen ist) oder **beim Antippen** des Kamerabilds, wie bei ScanTouch. Beim Antippen zählt jedes Tippen +1, auch wenn derselbe Artikel im Bild bleibt.
 - **Bluetooth-/USB-Handscanner** funktionieren auch: einfach koppeln und scannen
 - Zählen **je Lagerort**, wahlweise +1 pro Scan oder Menge eingeben, Rückgängig, Korrektur mit +/−
@@ -35,7 +37,7 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 ## Technik
 
 Reines HTML/JavaScript ohne Build-Schritt (`index.html`, `app.js`, Service Worker `sw.js`).
-Barcode-Erkennung: eingebauter `BarcodeDetector` des Browsers (Android/Chrome), sonst [ZXing](https://github.com/zxing-js/library) (`lib/zxing.min.js`, MIT-Lizenz, Version 0.21.3).
+Barcode-Erkennung: eingebauter `BarcodeDetector` des Browsers (Android/Chrome), sonst (iPhone) [zxing-cpp als WebAssembly](https://github.com/Sec-ant/zxing-wasm) (`lib/zxing-wasm-reader.js`, `lib/zxing_reader.wasm`, MIT-Lizenz, Version 3.1.8). Als letzte Reserve [ZXing-JS](https://github.com/zxing-js/library) (`lib/zxing.min.js`, MIT-Lizenz, Version 0.21.3).
 Logo: `lange-logo-weiss.svg`, Original aus dem Design System „Musikhaus Lange“ (nicht verändern, Seitenverhältnis 116,55 : 67,41).
 Schriften: Archivo und Vollkorn (`fonts/`, SIL Open Font License), Farben im Musikhaus-Lange-Design (Anthrazit #212121, Gold #D5A73B, Weiß).
 Nach Änderungen an den Dateien in `sw.js` die Versionsnummer in `CACHE` erhöhen, damit die Handys die neue Version laden.

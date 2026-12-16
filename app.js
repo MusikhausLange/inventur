@@ -51,13 +51,27 @@ function beep(ok = true) {
   } catch (e) {}
   try { navigator.vibrate && navigator.vibrate(ok ? 40 : [80, 60, 80]); } catch (e) {}
 }
-function ask(title, text, num) {
+// ask(title, text) = yes/no, ask(..., 3) = number, ask(..., 'abc') = text
+function ask(title, text, val) {
   return new Promise(res => {
     const d = $('#dlg'); $('#dt').textContent = title; $('#dx').textContent = text;
-    const q = $('#dq'); q.classList.toggle('hide', num == null); if (num != null) q.value = num;
-    d.onclose = () => res(d.returnValue === 'ok' ? (num != null ? Number(q.value) : true) : null);
-    d.returnValue = ''; d.showModal(); if (num != null) { q.focus(); q.select(); }
+    const q = $('#dq'), isTxt = typeof val === 'string';
+    q.classList.toggle('hide', val == null); q.type = isTxt ? 'text' : 'number';
+    if (isTxt) q.setAttribute('list', 'areas'); else q.removeAttribute('list');
+    q.inputMode = 'numeric'; if (val != null) q.value = val;
+    d.onclose = () => res(d.returnValue !== 'ok' ? null : val == null ? true : isTxt ? (norm(q.value) || null) : Number(q.value));
+    d.returnValue = ''; d.showModal(); if (val != null) { q.focus(); q.select(); }
   });
+}
+async function askLager() {
+  const v = await ask('Lager-Nr.', 'In welchem Lager / Regal wird jetzt gezählt? (z. B. 401)', norm(me.area));
+  if (v) { me.area = v; ls.set('inv.me', me); renderAll(); }
+  return v;
+}
+async function askWho() {
+  const v = await ask('Erfasser-Nr.', 'Wer zählt? Nummer wie bei ScanTouch, z. B. 019.', me.who || '');
+  if (v) { me.who = v; ls.set('inv.me', me); $('#who').value = v; renderAll(); }
+  return v;
 }
 const saveCounts = () => ls.set('inv.counts', [...counts]);
 
@@ -73,9 +87,12 @@ let lastId = null, busy = false;
 async function scanned(raw, fromCam) {
   let code = norm(raw).replace(/\s+/g, '');
   if (!code || busy) return;
-  const area = norm($('#area').value);
-  if (!me.who) { beep(false); toast('Bitte zuerst unter Einstellungen die Erfasser-Nr. eintragen'); return; }
-  if (!area) { beep(false); toast('Bitte zuerst die Lager-Nr. eintragen'); $('#area').focus(); return; }
+  if (!me.who || !norm(me.area)) {
+    beep(false); busy = true;
+    const ok = (me.who || await askWho()) && (norm(me.area) || await askLager());
+    busy = false; if (!ok) return;
+  }
+  const area = norm(me.area);
   const a = art(code); if (a && a.e) code = a.e;
   const id = idFor(area, code);
   const cur = counts.get(id), prev = cur ? cur.qty : 0;
@@ -91,49 +108,41 @@ async function scanned(raw, fromCam) {
   const base = {ean: code, area, who: myName(), dev: me.dev};
   undo.push({id, prev, base}); if (undo.length > 100) undo.shift();
   setQty(id, base, next);
-  lastId = id; showLast(true);
+  lastId = id; flashId = id;
   $('#scan').value = '';
   if (!fromCam) $('#scan').focus();
 }
-function showLast(fl) {
-  const d = lastId && counts.get(lastId);
-  if (!d) { $('#lqty').classList.add('hide'); if (lastId) { $('#lname').textContent = 'Auf 0 gesetzt'; $('#lmeta').textContent = ''; } return; }
-  const a = art(d.ean);
-  $('#lname').textContent = a ? (a.n || a.a || d.ean) : unknown(a) ? 'Unbekannter Barcode' : d.ean;
-  $('#lmeta').innerHTML = (a || unknown(a) ? esc(d.ean) + ' · ' : '') + (a && a.a ? 'Art.-Nr. ' + esc(a.a) + ' · ' : '') + 'Lager ' + esc(d.area) +
-    (a && a.s !== '' && a.s != null ? ' · Bestand ' + esc(fmt(a.s)) : '') + (unknown(a) ? ' <span class="warn">nicht im Artikelstamm</span>' : '');
-  $('#lqty').classList.remove('hide');
-  if (document.activeElement !== $('#lval')) $('#lval').value = d.qty;
-  if (fl) { const box = $('#last'); box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); }
-}
-function editLast(v) {
-  const d = lastId && counts.get(lastId); if (!d) return;
-  undo.push({id: lastId, prev: d.qty, base: d});
-  setQty(lastId, d, v); showLast();
-}
+let flashId = null;
 
 /* ---------- live camera scanner ---------- */
 // 1D barcodes only: searching for QR codes as well makes every frame much slower
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
-let stream = null, track = null, detector = null, zx = null, zxHard = null, loopT = 0, torchOn = false;
+let stream = null, track = null, detector = null, zx = null, zxHard = null, wasm = false, loopT = 0, torchOn = false;
+// zxing-cpp (WebAssembly): much better than zxing-js, used where the browser has no BarcodeDetector (iPhone)
+const WF = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 'Codabar', 'ITF'];
 let lastCode = '', lastSeen = 0;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
 
-async function camStart() {
+let starting = false;
+async function camStart(auto) {
+  if (stream || starting) return;
   audio();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('Kamera nur über https verfügbar'); return;
+    if (!auto) toast('Kamera nur über https verfügbar'); return;
   }
-  $('#camon').disabled = true;
+  starting = true; $('#camon').disabled = true;
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}});
   } catch (e) {
-    $('#camon').disabled = false;
-    toast(e && e.name === 'NotAllowedError' ? 'Kamera-Zugriff verweigert – in den Browser-Einstellungen erlauben' : 'Kamera nicht verfügbar');
+    starting = false; $('#camon').disabled = false;
+    if (!auto) toast(e && e.name === 'NotAllowedError' ? 'Kamera-Zugriff verweigert – in den Browser-Einstellungen erlauben' : 'Kamera nicht verfügbar');
     return;
   }
+  starting = false; $('#camon').disabled = false;
+  if (!$('#zaehlen').classList.contains('on') || document.hidden) { stream.getTracks().forEach(t => t.stop()); stream = null; return; }
+  me.camOn = true; ls.set('inv.me', me);
   const v = $('#video'); v.srcObject = stream;
-  $('#cam').classList.remove('hide'); $('#camon').classList.add('hide'); $('#camon').disabled = false;
+  $('#cam').classList.remove('off');
   try { await v.play(); } catch (e) {}
   track = stream.getVideoTracks()[0];
   const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -146,7 +155,13 @@ async function camStart() {
       if (f.includes('ean_13')) detector = new BarcodeDetector({formats: f});
     } catch (e) {}
   }
-  if (!detector && !zx && window.ZXing) {
+  if (!detector && !wasm && window.ZXingWASM) {
+    try {
+      await ZXingWASM.prepareZXingModule({overrides: {locateFile: (p, pre) => p.endsWith('.wasm') ? 'lib/zxing_reader.wasm' : pre + p}, fireImmediately: true});
+      wasm = true;
+    } catch (e) {}
+  }
+  if (!detector && !wasm && !zx && window.ZXing) {
     const Z = window.ZXing, hints = new Map();
     const B = Z.BarcodeFormat, fm = [B.EAN_13, B.EAN_8, B.UPC_A, B.UPC_E, B.CODE_128, B.CODE_39];
     // live frames: fast mode (a frame without a barcode costs ~30 ms instead of ~900 ms with TRY_HARDER)
@@ -156,17 +171,31 @@ async function camStart() {
     const h2 = new Map(h1); h2.set(Z.DecodeHintType.TRY_HARDER, true);
     zxHard = new Z.MultiFormatReader(); zxHard.setHints(h2);
   }
-  if (!detector && !zx) { toast('Barcode-Erkennung konnte nicht geladen werden'); camStop(); return; }
+  if (!detector && !wasm && !zx) { toast('Barcode-Erkennung konnte nicht geladen werden'); camStop(); return; }
+  // zoom lets an iPhone stay far enough away to focus (its main camera can't focus closer than ~15–20 cm)
+  zoomCaps = caps.zoom && caps.zoom.max >= 1.5 ? caps.zoom : null;
+  $('#zoom').classList.toggle('hide', !zoomCaps);
+  if (zoomCaps) setZoom(me.zoom === '2');
   camModeUI();
-  try { $('#cam').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); } catch (e) {}
   loop();
 }
-function camStop() {
+// byUser: the person switched the camera off, so don't start it again by itself
+function camStop(byUser) {
   clearTimeout(loopT); loopT = 0;
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = track = null; torchOn = false;
-  $('#cam').classList.add('hide'); $('#camon').classList.remove('hide');
+  stream = track = null; torchOn = false; $('#torch').setAttribute('aria-pressed', 'false');
+  $('#cam').classList.add('off');
+  if (byUser === true) { me.camOn = false; ls.set('inv.me', me); }
 }
+let zoomCaps = null;
+async function setZoom(on) {
+  if (!track || !zoomCaps) return;
+  const z = on ? Math.min(2, zoomCaps.max) : Math.max(1, zoomCaps.min || 1);
+  try { await track.applyConstraints({advanced: [{zoom: z}]}); } catch (e) { return; }
+  me.zoom = on ? '2' : '1'; ls.set('inv.me', me);
+  $('#zoom').setAttribute('aria-pressed', String(on));
+}
+function camAuto() { if (me.camOn && $('#zaehlen').classList.contains('on') && !document.hidden) camStart(true); }
 // Read a barcode from exactly the part of the picture inside the aiming frame
 // (the video is shown with object-fit: cover, so map screen pixels to video pixels).
 async function grab(own) {
@@ -179,11 +208,17 @@ async function grab(own) {
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
   if (sw < 10 || sh < 10) return null;
   const c = own ? document.createElement('canvas') : cv, g = own ? c.getContext('2d') : cx;
-  const k = Math.min(1, (own ? 1000 : 720) / sw);
+  const k = Math.min(1, (wasm ? 1600 : own ? 1000 : 720) / sw);
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  g.imageSmoothingQuality = 'high';
   g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   try {
     if (detector) { const r = await detector.detect(c); return r.length ? r[0].rawValue : null; }
+    if (wasm) {
+      const r = await ZXingWASM.readBarcodes(g.getImageData(0, 0, c.width, c.height),
+        {formats: WF, tryHarder: true, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1});
+      return r.length && r[0].isValid !== false ? r[0].text : null;
+    }
     const Z = window.ZXing;
     const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)));
     const rd = own ? zxHard : zx;
@@ -191,9 +226,10 @@ async function grab(own) {
   } catch (e) { return null; }
 }
 let tapCode = '', tapAt = 0;
-const TAP_MSG = 'Barcode in den Rahmen halten, dann aufs Bild tippen', AUTO_MSG = 'Barcode in den Rahmen halten';
+const TAP_MSG = 'Barcode auf die Linie halten, dann aufs Bild tippen', AUTO_MSG = 'Barcode auf die Linie halten';
 function camModeUI() {
   const tap = me.cam === 'tap';
+  $('#tapBtn').setAttribute('aria-pressed', String(tap)); $('#camMode').value = me.cam;
   $('#cam').classList.toggle('tap', tap); $('#cam').classList.remove('ready');
   $('#cammsg').textContent = tap ? TAP_MSG : AUTO_MSG;
 }
@@ -212,7 +248,7 @@ async function loop() {
   if (stream) loopT = setTimeout(loop, 15);
 }
 async function camTap(e) {
-  if (me.cam !== 'tap' || !stream || busy || e.target.closest('.tools')) return;
+  if (me.cam !== 'tap' || !stream || busy || e.target.closest('.tools,.camstart')) return;
   let code = performance.now() - tapAt < 600 ? tapCode : null;
   if (!code) code = await grab(true);
   if (!code) { beep(false); $('#cammsg').textContent = 'Kein Barcode im Rahmen erkannt'; return; }
@@ -233,12 +269,19 @@ function seen(code) {
 /* ---------- rendering ---------- */
 const rows = () => [...counts.entries()].map(([id, d]) => ({id, ...d}));
 const label = (a, ean) => a ? (a.n || a.a || ean) : ean;
-function renderRecent() {
-  const area = norm($('#area').value) || 'Ohne Bereich';
-  const r = rows().filter(d => d.area === area && d.dev === me.dev).sort((a, b) => b.ts - a.ts).slice(0, 12);
-  $('#recent').innerHTML = r.length ? r.map(d => { const a = art(d.ean);
-    return `<li><span>${esc(label(a, d.ean))}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}${a || unknown(a) ? `<br><span class="st">${esc(d.ean)}</span>` : ''}</span><b class="big">${esc(fmt(d.qty))}</b></li>`; }).join('')
-    : '<li class="st">Hier wurde noch nichts gezählt.</li>';
+function renderScan() {
+  const area = norm(me.area);
+  $('#bLager').textContent = area || '–'; $('#bWho').textContent = me.who || '–';
+  $('.bar').classList.toggle('need', !area);
+  const r = rows().filter(d => d.area === area && d.dev === me.dev).sort((a, b) => (b.t0 || b.ts) - (a.t0 || a.ts));
+  $('#bQty').textContent = fmt(r.reduce((t, d) => t + d.qty, 0));
+  $('#plist').innerHTML = r.length ? r.map(d => { const a = art(d.ean), id = esc(d.id);
+    const name = a ? (a.n || a.a || d.ean) : d.ean;
+    return `<li data-id="${id}"><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
+      `<button type="button" class="q" data-q="${id}" aria-label="Menge ändern">${esc(fmt(d.qty))}</button>` +
+      `<button type="button" data-m="${id}" aria-label="Eins weniger">−</button><button type="button" class="p" data-p="${id}" aria-label="Eins mehr">+</button></li>`; }).join('')
+    : `<li class="empty">${area ? 'Noch nichts in Lager ' + esc(area) + ' gezählt. Kamera auf einen Barcode richten.' : 'Oben auf „Lager“ tippen und die Lager-Nr. eintragen, dann scannen.'}</li>`;
+  if (flashId) { const li = $('#plist').querySelector(`li[data-id="${CSS.escape(flashId)}"]`); if (li) li.classList.add('flash'); flashId = null; }
   const ar = [...new Set(rows().map(d => d.area))].sort();
   $('#areas').innerHTML = ar.map(a => `<option value="${esc(a)}">`).join('');
   const mine = rows().filter(d => d.dev === me.dev), devs = new Set(rows().map(d => d.dev)).size;
@@ -295,7 +338,7 @@ function renderMaster() {
 let rT;
 function renderAll() {
   clearTimeout(rT);
-  rT = setTimeout(() => { renderRecent(); const t = document.querySelector('section.on').id; if (t === 'liste') renderList(); if (t === 'auswertung') renderEval(); showLast(); }, 30);
+  rT = setTimeout(() => { renderScan(); const t = document.querySelector('section.on').id; if (t === 'liste') renderList(); if (t === 'auswertung') renderEval(); }, 30);
 }
 
 /* ---------- CSV export ---------- */
@@ -441,17 +484,29 @@ async function mergeFiles(files) {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', x === b));
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.t));
-  if (b.dataset.t !== 'zaehlen') camStop();
+  if (b.dataset.t !== 'zaehlen') camStop(); else camAuto();
   renderAll();
 });
 $('#scanform').onsubmit = e => { e.preventDefault(); scanned($('#scan').value); };
-$('#area').value = me.area; $('#mode').value = me.mode; $('#who').value = me.who; $('#beepOn').value = me.beep;
-$('#area').oninput = () => { me.area = $('#area').value; ls.set('inv.me', me); renderRecent(); };
+$('#mode').value = me.mode; $('#who').value = me.who; $('#beepOn').value = me.beep;
+$('#barLager').onclick = () => { if (!busy) askLager(); };
+$('#barWho').onclick = () => { if (!busy) askWho(); };
+$('#tapBtn').onclick = () => { me.cam = me.cam === 'tap' ? 'auto' : 'tap'; ls.set('inv.me', me); camModeUI(); toast(me.cam === 'tap' ? 'Scannen beim Antippen' : 'Automatisch scannen'); };
+$('#plist').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || busy) return;
+  const id = b.dataset.p || b.dataset.m || b.dataset.q, d = id && counts.get(id); if (!d) return;
+  let q = d.qty;
+  if (b.dataset.p) q++;
+  else if (b.dataset.m) q--;
+  else { busy = true; const v = await ask(label(art(d.ean), d.ean), 'Menge eingeben', d.qty); busy = false; if (v == null || isNaN(v)) return; q = v; }
+  undo.push({id, prev: d.qty, base: d});
+  setQty(id, d, q);
+});
 $('#mode').onchange = () => { me.mode = $('#mode').value; ls.set('inv.me', me); };
 $('#camMode').value = me.cam;
 $('#camMode').onchange = () => { me.cam = $('#camMode').value; ls.set('inv.me', me); camModeUI(); };
 $('#cam').addEventListener('click', camTap);
-$('#who').oninput = () => { me.who = norm($('#who').value); ls.set('inv.me', me); };
+$('#who').oninput = () => { me.who = norm($('#who').value); ls.set('inv.me', me); renderAll(); };
 $('#beepOn').onchange = () => { me.beep = $('#beepOn').value; ls.set('inv.me', me); };
 for (const k of ['filiale', 'risiko', 'beleg']) { const el = $('#sm-' + k); el.value = me[k]; el.oninput = () => { me[k] = norm(el.value); ls.set('inv.me', me); }; }
 $('#exSM').onclick = () => {
@@ -464,14 +519,13 @@ $('#exSM').onclick = () => {
   me.beleg = String(r.last + 1); $('#sm-beleg').value = me.beleg; ls.set('inv.me', me);
   toast(r.n === 1 ? `Beleg ${r.first} exportiert` : `Belege ${r.first}–${r.last} exportiert`);
 };
-$('#camon').onclick = camStart;
-$('#camoff').onclick = camStop;
-$('#torch').onclick = async () => { if (!track) return; torchOn = !torchOn; try { await track.applyConstraints({advanced: [{torch: torchOn}]}); } catch (e) { toast('Licht nicht verfügbar'); } };
-document.addEventListener('visibilitychange', () => { if (document.hidden) camStop(); });
-$('#undo').onclick = () => { const u = undo.pop(); if (!u) { toast('Nichts zum Zurücknehmen'); return; } setQty(u.id, u.base, u.prev); lastId = u.id; showLast(true); toast('Zurückgenommen'); };
-$('#plus').onclick = () => { const d = counts.get(lastId); editLast((d ? d.qty : 0) + 1); };
-$('#minus').onclick = () => { const d = counts.get(lastId); editLast((d ? d.qty : 0) - 1); };
-$('#lval').onchange = () => editLast($('#lval').value);
+$('#camon').onclick = () => camStart(false);
+$('#camoff').onclick = () => camStop(true);
+$('#zoom').onclick = () => setZoom(me.zoom !== '2');
+$('#torch').onclick = async () => { if (!track) return; torchOn = !torchOn; try { await track.applyConstraints({advanced: [{torch: torchOn}]}); $('#torch').setAttribute('aria-pressed', String(torchOn)); } catch (e) { toast('Licht nicht verfügbar'); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden) camStop(); else camAuto(); });
+// browsers only allow sound after a touch: unlock it on the first one
+document.addEventListener('pointerdown', audio, {once: true});
 $('#lf').oninput = renderList; $('#lwho').onchange = renderList;
 $('#ltab').addEventListener('change', e => { const id = e.target.dataset.id; if (!id) return; const d = counts.get(id); if (d) { e.target.blur(); setQty(id, d, e.target.value); } });
 $('#ltab').addEventListener('click', async e => { const id = e.target.dataset.del; if (!id) return; const d = counts.get(id); if (d && await ask('Eintrag löschen?', `${d.ean} in ${d.area} (${d.qty} Stück)`)) setQty(id, d, 0); });
@@ -488,7 +542,7 @@ $('#mgo').onclick = applyMaster;
 $('#reset').onclick = async () => {
   if (!await ask('Alle Zählungen löschen?', `${fmt(counts.size)} Einträge auf diesem Handy werden gelöscht. Das lässt sich nicht rückgängig machen.`)) return;
   counts.clear(); undo.length = 0; lastId = null; saveCounts(); renderAll();
-  $('#lname').textContent = 'Noch nichts gescannt'; toast('Neue Inventur gestartet');
+  toast('Neue Inventur gestartet');
 };
 // Bluetooth/USB scanners type like a keyboard: send keys to the scan field
 document.addEventListener('keydown', e => {
@@ -499,6 +553,6 @@ document.addEventListener('keydown', e => {
 
 /* ---------- boot ---------- */
 { const m = ls.get('inv.master', null); if (m) { master = new Map(m.rows.map(r => [String(r[0]), {a: r[1], n: r[2], s: r[3]}])); masterInfo = m.info; } }
-renderMaster(); renderAll();
+renderMaster(); renderAll(); camModeUI(); camAuto();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
