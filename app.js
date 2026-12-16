@@ -26,17 +26,19 @@ const myName = () => me.who || 'Gerät ' + me.dev.slice(0, 4);
 // Lookup tolerates leading zeros (a camera often reads EAN-13 "0…" as 12-digit UPC-A)
 // and falls back to the article number. A hit under another key carries that key in .e
 let byArtNr = null, byDigits = null;
+const unknown = a => !a && master.size > 0;
 function art(code) {
   const m = master.get(code);
   if (m) return m;
   if (!byArtNr) {
     byArtNr = new Map(); byDigits = new Map();
     for (const [k, v] of master) {
-      if (v.a) byArtNr.set(v.a, {...v, e: k});
+      if (v.a) { byArtNr.set(v.a, {...v, e: k}); if (/^\d+$/.test(v.a)) byArtNr.set(v.a.replace(/^0+/, ''), {...v, e: k}); }
       if (/^\d+$/.test(k)) byDigits.set(k.replace(/^0+/, ''), {...v, e: k});
     }
   }
-  return (/^\d+$/.test(code) && byDigits.get(code.replace(/^0+/, ''))) || byArtNr.get(code) || null;
+  const dz = /^\d+$/.test(code) ? code.replace(/^0+/, '') : null;
+  return (dz && byDigits.get(dz)) || byArtNr.get(code) || (dz && byArtNr.get(dz)) || null;
 }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2400); }
 let actx;
@@ -81,7 +83,7 @@ async function scanned(raw, fromCam) {
   beep(!!a || master.size === 0);
   if (me.mode === 'ask') {
     busy = true;
-    const q = await ask(a ? a.n || a.a || code : code, (a ? '' : 'Unbekannter Barcode. ') + 'Wie viele Stück dazuzählen?', 1);
+    const q = await ask(a ? a.n || a.a || code : code, (unknown(a) ? 'Unbekannter Barcode. ' : '') + 'Wie viele Stück dazuzählen?', 1);
     busy = false;
     if (q == null || isNaN(q)) { if (!fromCam) $('#scan').focus(); return; }
     next = prev + q;
@@ -97,9 +99,9 @@ function showLast(fl) {
   const d = lastId && counts.get(lastId);
   if (!d) { $('#lqty').classList.add('hide'); if (lastId) { $('#lname').textContent = 'Auf 0 gesetzt'; $('#lmeta').textContent = ''; } return; }
   const a = art(d.ean);
-  $('#lname').textContent = a ? (a.n || a.a || d.ean) : 'Unbekannter Barcode';
-  $('#lmeta').innerHTML = esc(d.ean) + (a && a.a ? ' · Art.-Nr. ' + esc(a.a) : '') + ' · ' + esc(d.area) +
-    (a && a.s !== '' && a.s != null ? ' · Bestand ' + esc(fmt(a.s)) : '') + (a ? '' : ' <span class="warn">nicht im Artikelstamm</span>');
+  $('#lname').textContent = a ? (a.n || a.a || d.ean) : unknown(a) ? 'Unbekannter Barcode' : d.ean;
+  $('#lmeta').innerHTML = (a || unknown(a) ? esc(d.ean) + ' · ' : '') + (a && a.a ? 'Art.-Nr. ' + esc(a.a) + ' · ' : '') + 'Lager ' + esc(d.area) +
+    (a && a.s !== '' && a.s != null ? ' · Bestand ' + esc(fmt(a.s)) : '') + (unknown(a) ? ' <span class="warn">nicht im Artikelstamm</span>' : '');
   $('#lqty').classList.remove('hide');
   if (document.activeElement !== $('#lval')) $('#lval').value = d.qty;
   if (fl) { const box = $('#last'); box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); }
@@ -111,8 +113,9 @@ function editLast(v) {
 }
 
 /* ---------- live camera scanner ---------- */
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
-let stream = null, track = null, detector = null, zx = null, loopT = 0, torchOn = false;
+// 1D barcodes only: searching for QR codes as well makes every frame much slower
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
+let stream = null, track = null, detector = null, zx = null, zxHard = null, loopT = 0, torchOn = false;
 let lastCode = '', lastSeen = 0;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
 
@@ -145,9 +148,13 @@ async function camStart() {
   }
   if (!detector && !zx && window.ZXing) {
     const Z = window.ZXing, hints = new Map();
-    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE]);
-    hints.set(Z.DecodeHintType.TRY_HARDER, true);
-    zx = new Z.MultiFormatReader(); zx.setHints(hints);
+    const B = Z.BarcodeFormat, fm = [B.EAN_13, B.EAN_8, B.UPC_A, B.UPC_E, B.CODE_128, B.CODE_39];
+    // live frames: fast mode (a frame without a barcode costs ~30 ms instead of ~900 ms with TRY_HARDER)
+    const h1 = new Map(); h1.set(Z.DecodeHintType.POSSIBLE_FORMATS, fm);
+    zx = new Z.MultiFormatReader(); zx.setHints(h1);
+    // a single tap may take longer and search harder
+    const h2 = new Map(h1); h2.set(Z.DecodeHintType.TRY_HARDER, true);
+    zxHard = new Z.MultiFormatReader(); zxHard.setHints(h2);
   }
   if (!detector && !zx) { toast('Barcode-Erkennung konnte nicht geladen werden'); camStop(); return; }
   camModeUI();
@@ -172,14 +179,15 @@ async function grab(own) {
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
   if (sw < 10 || sh < 10) return null;
   const c = own ? document.createElement('canvas') : cv, g = own ? c.getContext('2d') : cx;
-  const k = Math.min(1, 1000 / sw);
+  const k = Math.min(1, (own ? 1000 : 720) / sw);
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   try {
     if (detector) { const r = await detector.detect(c); return r.length ? r[0].rawValue : null; }
     const Z = window.ZXing;
     const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)));
-    try { return zx.decodeWithState(bmp).getText(); } catch (e) { return null; } finally { zx.reset(); }
+    const rd = own ? zxHard : zx;
+    try { return rd.decodeWithState(bmp).getText(); } catch (e) { return null; } finally { rd.reset(); }
   } catch (e) { return null; }
 }
 let tapCode = '', tapAt = 0;
@@ -201,7 +209,7 @@ async function loop() {
       $('#cam').classList.remove('ready'); $('#cammsg').textContent = TAP_MSG;
     }
   } else if (code) seen(code);
-  if (stream) loopT = setTimeout(loop, detector ? 60 : 90);
+  if (stream) loopT = setTimeout(loop, 15);
 }
 async function camTap(e) {
   if (me.cam !== 'tap' || !stream || busy || e.target.closest('.tools')) return;
@@ -215,7 +223,7 @@ async function camTap(e) {
 function seen(code) {
   const now = performance.now();
   // same barcode still in view: don't count again. Moving away and back counts again.
-  if (code === lastCode && now - lastSeen < 900) { lastSeen = now; return; }
+  if (code === lastCode && now - lastSeen < 600) { lastSeen = now; return; }
   lastCode = code; lastSeen = now;
   const cam = $('#cam'); cam.classList.add('hit'); setTimeout(() => cam.classList.remove('hit'), 350);
   $('#cammsg').textContent = 'Erkannt: ' + code;
@@ -229,7 +237,7 @@ function renderRecent() {
   const area = norm($('#area').value) || 'Ohne Bereich';
   const r = rows().filter(d => d.area === area && d.dev === me.dev).sort((a, b) => b.ts - a.ts).slice(0, 12);
   $('#recent').innerHTML = r.length ? r.map(d => { const a = art(d.ean);
-    return `<li><span>${esc(label(a, d.ean))}${a ? '' : ' <span class="chip">unbekannt</span>'}<br><span class="st">${esc(d.ean)}</span></span><b class="big">${esc(fmt(d.qty))}</b></li>`; }).join('')
+    return `<li><span>${esc(label(a, d.ean))}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}${a || unknown(a) ? `<br><span class="st">${esc(d.ean)}</span>` : ''}</span><b class="big">${esc(fmt(d.qty))}</b></li>`; }).join('')
     : '<li class="st">Hier wurde noch nichts gezählt.</li>';
   const ar = [...new Set(rows().map(d => d.area))].sort();
   $('#areas').innerHTML = ar.map(a => `<option value="${esc(a)}">`).join('');
@@ -247,7 +255,7 @@ function renderList() {
   const tb = $('#ltab tbody');
   if (document.activeElement && tb.contains(document.activeElement)) return;
   tb.innerHTML = r.map(d => { const a = art(d.ean);
-    return `<tr><td>${esc(a ? a.n || a.a : 'Unbekannt')}</td><td>${esc(d.ean)}</td><td>${esc(d.area)}</td><td>${esc(d.who)}</td><td class="n"><input type="number" inputmode="numeric" min="0" value="${esc(d.qty)}" data-id="${esc(d.id)}" aria-label="Menge"></td><td><button type="button" data-del="${esc(d.id)}">Löschen</button></td></tr>`; }).join('')
+    return `<tr><td>${esc(a ? a.n || a.a : unknown(a) ? 'Unbekannt' : '–')}</td><td>${esc(d.ean)}</td><td>${esc(d.area)}</td><td>${esc(d.who)}</td><td class="n"><input type="number" inputmode="numeric" min="0" value="${esc(d.qty)}" data-id="${esc(d.id)}" aria-label="Menge"></td><td><button type="button" data-del="${esc(d.id)}">Löschen</button></td></tr>`; }).join('')
     || '<tr><td colspan="6" class="st">Noch keine Zählungen.</td></tr>';
   $('#lmore').innerHTML = tot > lLimit ? `${fmt(lLimit)} von ${fmt(tot)} Einträgen. <button type="button" id="lm">Mehr zeigen</button>` : `${fmt(tot)} Einträge`;
 }
@@ -263,19 +271,19 @@ function renderEval() {
   let list = [];
   for (const o of by.values()) { const a = master.get(o.ean); list.push({ean: o.ean, q: o.q, a, s: sollOf(a)}); }
   const miss = []; for (const [e, a] of master) if (!by.has(e) && Number(a.s) > 0) miss.push({ean: e, q: 0, a, s: Number(a.s)});
-  const unk = list.filter(x => !x.a).length, diffs = list.filter(x => x.s != null && x.q !== x.s).length + miss.length;
+  const unk = list.filter(x => unknown(x.a)).length, diffs = list.filter(x => x.s != null && x.q !== x.s).length + miss.length;
   const pcs = list.reduce((t, x) => t + x.q, 0);
   $('#kpis').innerHTML = [[fmt(list.length), 'Artikel gezählt'], [fmt(pcs), 'Stück gesamt'], [fmt(new Set(rows().map(d => d.area)).size), 'Lager'],
-    [fmt(new Set(rows().map(d => d.dev)).size), 'Geräte'], [master.size ? fmt(diffs) : '–', 'Abweichungen zum Bestand'], [fmt(unk), 'unbekannte Barcodes']]
+    [fmt(new Set(rows().map(d => d.dev)).size), 'Geräte'], [master.size ? fmt(diffs) : '–', 'Abweichungen zum Bestand'], [master.size ? fmt(unk) : '–', 'unbekannte Barcodes']]
     .map(([b, s], i) => `<div class="kpi"><b${i === 4 && diffs ? ' class="warn"' : ''}>${b}</b><span>${s}</span></div>`).join('');
   if (f === 'diff') list = list.filter(x => x.s != null && x.q !== x.s).concat(miss);
   if (f === 'miss') list = miss;
-  if (f === 'unk') list = list.filter(x => !x.a);
+  if (f === 'unk') list = list.filter(x => unknown(x.a));
   if (q) list = list.filter(x => (x.ean + ' ' + (x.a ? x.a.n + ' ' + x.a.a : '')).toLowerCase().includes(q));
   list.sort((x, y) => Math.abs((y.s ?? y.q) - y.q) - Math.abs((x.s ?? x.q) - x.q) || String(label(x.a, x.ean)).localeCompare(String(label(y.a, y.ean))));
   const tot = list.length;
   $('#atab tbody').innerHTML = list.slice(0, aLimit).map(x => { const d = x.s == null ? null : x.q - x.s;
-    return `<tr><td>${esc(x.a ? x.a.n || x.a.a : 'Unbekannt')}</td><td>${esc(x.ean)}</td><td class="n">${esc(fmt(x.q))}</td><td class="n">${x.s == null ? '–' : esc(fmt(x.s))}</td><td class="n ${d ? 'warn' : d === 0 ? 'okc' : ''}">${d == null ? '–' : (d > 0 ? '+' : '') + esc(fmt(d))}</td></tr>`; }).join('')
+    return `<tr><td>${esc(x.a ? x.a.n || x.a.a : unknown(x.a) ? 'Unbekannt' : '–')}</td><td>${esc(x.ean)}</td><td class="n">${esc(fmt(x.q))}</td><td class="n">${x.s == null ? '–' : esc(fmt(x.s))}</td><td class="n ${d ? 'warn' : d === 0 ? 'okc' : ''}">${d == null ? '–' : (d > 0 ? '+' : '') + esc(fmt(d))}</td></tr>`; }).join('')
     || '<tr><td colspan="5" class="st">Nichts in dieser Ansicht.</td></tr>';
   $('#amore').innerHTML = tot > aLimit ? `${fmt(aLimit)} von ${fmt(tot)}. <button type="button" id="am">Mehr zeigen</button>` : '';
 }
