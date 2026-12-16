@@ -84,7 +84,7 @@ label{font:600 14px var(--ui);color:var(--mut);display:block;margin-bottom:5px}
 .manual button{flex:none;min-width:64px;border-radius:8px}
 .phead{display:grid;grid-template-columns:minmax(0,1fr) 64px 120px;gap:6px;padding:14px max(16px,4vw) 6px;font:700 13px var(--ui);text-transform:uppercase;letter-spacing:.05em;color:var(--gold)}
 .phead span:nth-child(2){text-align:right;padding-right:10px}
-#plist{list-style:none;margin:0;padding:0}
+#plist{list-style:none;margin:0;padding:0 0 calc(96px + env(safe-area-inset-bottom))}
 #plist li{display:grid;grid-template-columns:minmax(0,1fr) 64px 56px 56px;gap:6px;align-items:stretch;padding:4px max(16px,4vw);border-bottom:1px solid var(--line)}
 #plist li.empty{display:block;padding:18px max(16px,4vw);font:400 17px var(--txt);color:var(--mut)}
 #plist .pn{align-self:center;padding:6px 0}
