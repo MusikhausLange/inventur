@@ -200,7 +200,9 @@ function camAuto() { if (me.camOn && $('#zaehlen').classList.contains('on') && !
 // (the video is shown with object-fit: cover, so map screen pixels to video pixels).
 // own: a tap, search the whole frame thoroughly. full: whole frame, quick search.
 // Otherwise only a strip around the gold line (about 8× faster, so many more frames per second).
-let frameNo = 0;
+let frameNo = 0, pend = '', pendAt = 0;
+// article barcodes hold only letters, digits, '-' and '.'; anything else is a misread
+const plain = t => /^[0-9A-Za-z.\-]+$/.test(t);
 async function grab(own, full) {
   const v = $('#video');
   if (!stream || v.readyState < 2 || !v.videoWidth) return null;
@@ -217,16 +219,24 @@ async function grab(own, full) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   try {
-    if (detector) { const r = await detector.detect(c); return r.length ? r[0].rawValue : null; }
+    if (detector) { const r = await detector.detect(c); return r.length && plain(r[0].rawValue) ? r[0].rawValue : null; }
     if (wasm) {
       const r = await ZXingWASM.readBarcodes(g.getImageData(0, 0, c.width, c.height),
-        {formats: WF, tryHarder: !!own, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1});
-      return r.length && r[0].isValid !== false ? r[0].text : null;
+        {formats: WF, tryHarder: !!own, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1, tryCode39ExtendedMode: false});
+      if (!r.length || r[0].isValid === false || !plain(r[0].text)) return null;
+      const t = r[0].text, now = performance.now();
+      // Code 39, Codabar and ITF carry no check digit: a smudged bar gives a wrong number.
+      // Count those only once two camera frames in a row agree.
+      if (!own && /Code39|Codabar|ITF/.test(r[0].format)) {
+        const ok = t === pend && now - pendAt < 700; pend = t; pendAt = now;
+        if (!ok) return null;
+      }
+      return t;
     }
     const Z = window.ZXing;
     const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)));
     const rd = own ? zxHard : zx;
-    try { return rd.decodeWithState(bmp).getText(); } catch (e) { return null; } finally { rd.reset(); }
+    try { const t = rd.decodeWithState(bmp).getText(); return plain(t) ? t : null; } catch (e) { return null; } finally { rd.reset(); }
   } catch (e) { return null; }
 }
 let tapCode = '', tapAt = 0;
