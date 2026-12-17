@@ -322,9 +322,10 @@ function renderScan() {
   $('#plist').innerHTML = r.length ? r.map((d, i) => { const a = art(d.ean), id = esc(d.id);
     const name = a ? (a.n || a.a || d.ean) : d.ean;
     const cl = [i === 0 ? 'last' : '', unknown(a) ? 'unk' : ''].join(' ').trim();
-    return `<li data-id="${id}"${cl ? ` class="${cl}"` : ''}><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
+    return `<li data-id="${id}"${cl ? ` class="${cl}"` : ''}><button type="button" class="sw qa" data-q="${id}" tabindex="-1">Menge eingeben</button>` +
+      `<button type="button" class="sw del" data-del="${id}" tabindex="-1">✕ Löschen</button><div class="row"><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
       `<button type="button" class="q" data-q="${id}" aria-label="Menge ändern">${esc(fmt(d.qty))}</button>` +
-      `<button type="button" data-m="${id}" aria-label="Eins weniger">−</button><button type="button" class="p" data-p="${id}" aria-label="Eins mehr">+</button></li>`; }).join('')
+      `<button type="button" data-m="${id}" aria-label="Eins weniger">−</button><button type="button" class="p" data-p="${id}" aria-label="Eins mehr">+</button></div></li>`; }).join('')
     : `<li class="empty">${area ? 'Noch nichts in Lager ' + esc(area) + ' gezählt. Kamera auf einen Barcode richten.' : 'Oben auf „Lager“ tippen und die Lager-Nr. eintragen, dann scannen.'}</li>`;
   if (flashId) { const li = $('#plist').querySelector(`li[data-id="${CSS.escape(flashId)}"]`); if (li) li.classList.add('flash'); flashId = null; }
   const ar = [...new Set(rows().map(d => d.area))].sort();
@@ -540,8 +541,41 @@ $('#mode').value = me.mode; $('#who').value = me.who; $('#beepOn').value = me.be
 $('#barLager').onclick = () => { if (!busy) askLager(); };
 $('#barWho').onclick = () => { if (!busy) askWho(); };
 $('#tapBtn').onclick = () => { me.cam = me.cam === 'tap' ? 'auto' : 'tap'; ls.set('inv.me', me); camModeUI(); toast(me.cam === 'tap' ? 'Scannen beim Antippen' : 'Automatisch scannen'); };
+// swipe a row like in ScanTouch: to the left shows "Löschen", to the right "Menge eingeben"
+let swOpen = null, sw = null;
+function swClose() { if (swOpen) { swOpen.querySelector('.row').style.transform = ''; swOpen = null; } }
+$('#plist').addEventListener('pointerdown', e => {
+  const li = e.target.closest('li[data-id]'); if (!li || e.target.closest('.sw')) return;
+  sw = {li, x: e.clientX, y: e.clientY, dx: 0, on: false, base: li === swOpen ? (parseFloat(li.querySelector('.row').style.transform.slice(11)) || 0) : 0};
+});
+$('#plist').addEventListener('pointermove', e => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 10) return; sw.on = true; if (swOpen && swOpen !== sw.li) swClose(); sw.li.classList.add('drag'); }
+  const w = sw.li.offsetWidth * 0.46;
+  sw.dx = Math.max(-w, Math.min(w, sw.base + dx));
+  sw.li.querySelector('.row').style.transform = `translateX(${sw.dx}px)`;
+});
+function swEnd() {
+  if (!sw) return; const s = sw; sw = null; if (!s.on) return;
+  s.li.classList.remove('drag'); swiped = performance.now();
+  const w = s.li.offsetWidth * 0.46, row = s.li.querySelector('.row');
+  if (Math.abs(s.dx) > 60) { row.style.transform = `translateX(${s.dx < 0 ? -w : w}px)`; swOpen = s.li; }
+  else { row.style.transform = ''; if (swOpen === s.li) swOpen = null; }
+}
+$('#plist').addEventListener('pointerup', swEnd);
+$('#plist').addEventListener('pointercancel', swEnd);
+let swiped = 0;
 $('#plist').addEventListener('click', async e => {
-  const b = e.target.closest('button'); if (!b || busy) return;
+  if (performance.now() - swiped < 400) return; // the end of a swipe is not a tap
+  const b = e.target.closest('button');
+  if (swOpen && !(b && b.classList.contains('sw'))) { swClose(); return; } // a tap anywhere else closes an open row
+  if (!b || busy) return;
+  swClose();
+  if (b.dataset.del) {
+    const d = counts.get(b.dataset.del); if (!d) return;
+    undo.push({id: b.dataset.del, prev: d.qty, base: d}); setQty(b.dataset.del, d, 0); toast(`${d.ean} gelöscht`); return;
+  }
   const id = b.dataset.p || b.dataset.m || b.dataset.q, d = id && counts.get(id); if (!d) return;
   let q = d.qty;
   if (b.dataset.p) q++;
