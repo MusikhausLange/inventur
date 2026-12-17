@@ -306,7 +306,8 @@ function renderBackup() {
   b.textContent = `Seit ${min} Min. nicht gesichert (${fmt(u.reduce((t, d) => t + d.qty, 0))} Stück). Hier tippen: Zwischenstand senden`;
 }
 async function sendMine() {
-  const ok = await share(`Inventur_${myName().replace(/[^\wäöüÄÖÜß-]+/g, '_')}_${stamp()}.csv`, exportDetail(true));
+  const t = new Date(), hhmm = String(t.getHours()).padStart(2, '0') + '-' + String(t.getMinutes()).padStart(2, '0');
+  const ok = await share(`Inventur_${myName().replace(/[^\wäöüÄÖÜß-]+/g, '_')}_${stamp()}_${hhmm}.csv`, exportDetail(true));
   if (ok) { me.sentAt = Date.now(); ls.set('inv.me', me); renderAll(); toast('Zwischenstand gesichert'); }
 }
 
@@ -401,11 +402,11 @@ function exportSum() {
   for (const [e, a] of master) if (!by.has(e) && Number(a.s) > 0) out.push([e, a.a, a.n, '0', num(a.s), num(-a.s)]);
   return out;
 }
-const DETAIL_HEAD = ['Lagerort', 'EAN', 'Artikelnummer', 'Bezeichnung', 'Menge', 'Zähler', 'Zeit', 'Geräte-ID', 'Erstscan-ms'];
+const DETAIL_HEAD = ['Lagerort', 'EAN', 'Artikelnummer', 'Bezeichnung', 'Menge', 'Zähler', 'Zeit', 'Geräte-ID', 'Erstscan-ms', 'Export-ms'];
 function exportDetail(onlyMine) {
-  const out = [DETAIL_HEAD];
+  const out = [DETAIL_HEAD], made = Date.now();
   rows().filter(d => !onlyMine || d.dev === me.dev).sort((a, b) => a.area.localeCompare(b.area) || a.ean.localeCompare(b.ean))
-    .forEach(d => { const a = master.get(d.ean); out.push([d.area, d.ean, a ? a.a : '', a ? a.n : '', num(d.qty), d.who, new Date(d.ts).toLocaleString('de-DE'), d.dev, d.t0 || d.ts]); });
+    .forEach(d => { const a = master.get(d.ean); out.push([d.area, d.ean, a ? a.a : '', a ? a.n : '', num(d.qty), d.who, new Date(d.ts).toLocaleString('de-DE'), d.dev, d.t0 || d.ts, made]); });
   return out;
 }
 // ShopMaster import format, exactly like the ScanTouch "stocktaking.csv":
@@ -501,17 +502,27 @@ function applyMaster() {
   renderMaster(); renderAll(); toast(fmt(master.size) + ' Artikel übernommen');
 }
 async function mergeFiles(files) {
-  let added = 0, devsIn = 0, skipped = 0;
+  let added = 0, skipped = 0, older = 0; const devsIn = new Set();
+  // when a phone sent several interim states (e.g. by mail every 30 min), only its newest one counts,
+  // whatever order the files are chosen or imported in
+  const merged = ls.get('inv.merged', {}), parsed = [];
   for (const f of files) {
     const all = parseCSV(await readText(f));
     const h = (all[0] || []).map(x => x.trim());
     const ci = k => h.indexOf(k);
+    const iX = ci('Export-ms');
+    parsed.push({f, all, ci, made: iX >= 0 && all[1] ? Number(all[1][iX]) || 0 : 0});
+  }
+  parsed.sort((a, b) => a.made - b.made);
+  for (const {f, all, ci, made} of parsed) {
     const [iA, iE, iQ, iW, iD, i0] = [ci('Lagerort'), ci('EAN'), ci('Menge'), ci('Zähler'), ci('Geräte-ID'), ci('Erstscan-ms')];
     if (iA < 0 || iE < 0 || iQ < 0 || iD < 0) { toast(`„${f.name}“ ist keine Zählungs-Datei dieser App`); continue; }
     const fileRows = all.slice(1).filter(r => norm(r[iD]) && norm(r[iE]));
     const devs = new Set(fileRows.map(r => norm(r[iD])));
     devs.delete(me.dev); // never overwrite this phone's own counts
+    for (const d of [...devs]) if (made && (merged[d] || 0) > made) { devs.delete(d); older++; }
     if (!devs.size) { skipped++; continue; }
+    for (const d of devs) merged[d] = Math.max(merged[d] || 0, made);
     // a device's file replaces everything previously imported from that device
     for (const [id, d] of counts) if (devs.has(d.dev)) counts.delete(id);
     for (const r of fileRows) {
@@ -523,10 +534,11 @@ async function mergeFiles(files) {
       counts.set(id, {ean, area, qty: (prev ? prev.qty : 0) + qty, who: iW >= 0 ? norm(r[iW]) : dev, dev, ts: Date.now(), t0: prev ? Math.min(prev.t0, t0) : t0});
       added++;
     }
-    devsIn += devs.size;
+    devs.forEach(d => devsIn.add(d));
   }
-  saveCounts(); renderAll();
-  toast(added ? `${fmt(added)} Zeilen von ${devsIn} Gerät(en) übernommen` : skipped ? 'Das ist die eigene Zählung dieses Handys' : 'Nichts übernommen');
+  ls.set('inv.merged', merged); saveCounts(); renderAll();
+  toast(added ? `Stand von ${devsIn.size} Handy(s) übernommen` + (older ? `, ${older} ältere Datei(en) übersprungen` : '')
+    : older ? 'Schon ein neuerer Stand dieses Handys übernommen' : skipped ? 'Das ist die eigene Zählung dieses Handys' : 'Nichts übernommen');
 }
 
 /* ---------- events ---------- */
@@ -627,7 +639,7 @@ $('#mfile').onchange = e => { const f = e.target.files[0]; if (f) readMaster(f);
 $('#mgo').onclick = applyMaster;
 $('#reset').onclick = async () => {
   if (!await ask('Alle Zählungen löschen?', `${fmt(counts.size)} Einträge auf diesem Handy werden gelöscht. Das lässt sich nicht rückgängig machen.`)) return;
-  counts.clear(); undo.length = 0; lastId = null; saveCounts(); renderAll();
+  counts.clear(); undo.length = 0; lastId = null; saveCounts(); ls.set('inv.merged', {}); me.sentAt = 0; ls.set('inv.me', me); renderAll();
   toast('Neue Inventur gestartet');
 };
 // Bluetooth/USB scanners type like a keyboard: send keys to the scan field

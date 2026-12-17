@@ -29,10 +29,11 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 
 1. Jedes Handy öffnet die App. Am besten im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.
 2. *Einstellungen*: Erfasser-Nr. eintragen (wie bei ScanTouch, z. B. `019`). Filiale, Risiko und nächste Belegnummer prüfen.
-3. *Einstellungen → Artikelstamm* (optional, aber empfohlen): CSV-Export aus der Warenwirtschaft laden, dann zeigt die App Artikelnamen und Soll/Ist. Für den ShopMaster-Export nicht nötig.
+3. Den Artikelstamm braucht es auf den Handys nicht (ScanTouch hat auch keinen).
 4. *Zählen*: Lager-Nr. eintragen (z. B. `401`), „Kamera-Scanner starten“, Artikel scannen.
-5. Am Ende tippt jedes Handy unter *Auswertung & Export* auf **„Meine Zählung senden“** und schickt die Datei an ein Gerät, z. B. per Mail an den PC.
-6. Dort die App öffnen und unter *Auswertung & Export* alle Dateien bei „Zählungen der anderen Handys zusammenführen“ auswählen. Eine Datei doppelt einzulesen zählt nicht doppelt.
+5. Zwischendurch (die App erinnert alle 30 Minuten) und am Ende tippt jedes Handy auf **„Meine Zählung senden“** und schickt die Datei per Mail an den PC. Der Dateiname enthält Erfasser, Datum und Uhrzeit.
+6. Am PC die Anhänge speichern, die App öffnen und unter *Auswertung & Export* alle Dateien auf einmal bei „Zählungen der anderen Handys zusammenführen“ auswählen. Von jedem Handy zählt automatisch nur der neueste Stand, ältere Zwischenstände und doppelte Dateien werden übersprungen.
+6a. Empfohlen: Am PC unter *Einstellungen → Artikelstamm* den ShopMaster-Artikelstamm laden und in der Auswertung den Filter „Unbekannte Barcodes“ prüfen. Was dort steht, ist eine Fehllesung oder ein fremdes Etikett und wird nachgezählt.
 7. **„ShopMaster-Datei (stocktaking.csv)“** exportieren und wie bisher in ShopMaster einlesen. Jede Kombination aus Erfasser und Lager wird ein eigener Beleg. Die Belegnummern beginnen bei der eingestellten Nummer und zählen danach automatisch weiter.
 
 ## Hinweise
