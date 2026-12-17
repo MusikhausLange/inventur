@@ -612,8 +612,14 @@ $('#cam').addEventListener('click', camTap);
 $('#who').oninput = () => { me.who = norm($('#who').value); ls.set('inv.me', me); renderAll(); };
 $('#beepOn').onchange = () => { me.beep = $('#beepOn').value; ls.set('inv.me', me); };
 for (const k of ['filiale', 'risiko', 'beleg']) { const el = $('#sm-' + k); el.value = me[k]; el.oninput = () => { me[k] = norm(el.value); ls.set('inv.me', me); }; }
-$('#exSM').onclick = () => {
+$('#exSM').onclick = async () => {
   if (!counts.size) { toast('Noch nichts gezählt'); return; }
+  // last check before ShopMaster: misreads (special characters) and manufacturer EANs (12/13 digits)
+  const odd = rows().filter(d => !plain(d.ean) || (ownOnly() && /^\d{12,13}$/.test(d.ean)));
+  if (odd.length) {
+    const list = odd.slice(0, 8).map(d => `${d.ean} (Lager ${d.area}, Erfasser ${d.who}${plain(d.ean) ? ', Hersteller-EAN' : ', Fehllesung'})`).join(' · ');
+    if (!await ask(`${odd.length} verdächtige Barcodes`, `${list}${odd.length > 8 ? ' · …' : ''}. Unter „Erfasst“ korrigieren oder löschen. Trotzdem jetzt exportieren?`)) return;
+  }
   const r = exportShopMaster();
   const raw = r.out.map(x => x.join(';')).join('\n') + '\n';
   const blob = new Blob([raw], {type: 'text/csv'});
