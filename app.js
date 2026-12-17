@@ -80,7 +80,7 @@ function setQty(id, base, qty) {
   qty = Math.max(0, Math.round(Number(qty) || 0));
   const old = counts.get(id), now = Date.now();
   if (qty === 0) counts.delete(id);
-  else counts.set(id, {ean: base.ean, area: base.area, who: base.who, dev: base.dev, qty, ts: now, t0: (old && old.t0) || base.t0 || now});
+  else counts.set(id, {ean: base.ean, area: base.area, who: base.who, dev: base.dev, qty, ts: now, t0: (old && old.t0) || base.t0 || now, ls: base.ls || (old && old.ls) || (old && old.t0) || now});
   saveCounts(); renderAll();
 }
 let lastId = null, busy = false;
@@ -112,7 +112,7 @@ async function scanned(raw, fromCam) {
     if (q == null || isNaN(q)) { if (!fromCam) $('#scan').focus(); return; }
     next = prev + q;
   }
-  const base = {ean: code, area, who: myName(), dev: me.dev};
+  const base = {ean: code, area, who: myName(), dev: me.dev, ls: Date.now()};
   undo.push({id, prev, base}); if (undo.length > 100) undo.shift();
   setQty(id, base, next);
   lastId = id; flashId = id;
@@ -317,11 +317,12 @@ function renderScan() {
   const area = norm(me.area);
   $('#bLager').textContent = area || '–'; $('#bWho').textContent = me.who || '–';
   $('.bar').classList.toggle('need', !area);
-  const r = rows().filter(d => d.area === area && d.dev === me.dev).sort((a, b) => (b.t0 || b.ts) - (a.t0 || a.ts));
+  const r = rows().filter(d => d.area === area && d.dev === me.dev).sort((a, b) => (b.ls || b.t0 || b.ts) - (a.ls || a.t0 || a.ts)); // last scanned on top; + and − don't move rows
   $('#bQty').textContent = fmt(r.reduce((t, d) => t + d.qty, 0));
-  $('#plist').innerHTML = r.length ? r.map(d => { const a = art(d.ean), id = esc(d.id);
+  $('#plist').innerHTML = r.length ? r.map((d, i) => { const a = art(d.ean), id = esc(d.id);
     const name = a ? (a.n || a.a || d.ean) : d.ean;
-    return `<li data-id="${id}"${unknown(a) ? ' class="unk"' : ''}><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
+    const cl = [i === 0 ? 'last' : '', unknown(a) ? 'unk' : ''].join(' ').trim();
+    return `<li data-id="${id}"${cl ? ` class="${cl}"` : ''}><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
       `<button type="button" class="q" data-q="${id}" aria-label="Menge ändern">${esc(fmt(d.qty))}</button>` +
       `<button type="button" data-m="${id}" aria-label="Eins weniger">−</button><button type="button" class="p" data-p="${id}" aria-label="Eins mehr">+</button></li>`; }).join('')
     : `<li class="empty">${area ? 'Noch nichts in Lager ' + esc(area) + ' gezählt. Kamera auf einen Barcode richten.' : 'Oben auf „Lager“ tippen und die Lager-Nr. eintragen, dann scannen.'}</li>`;
