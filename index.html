@@ -94,6 +94,9 @@ label{font:600 14px var(--ui);color:var(--mut);display:block;margin-bottom:5px}
 #plist button{min-height:56px;padding:0;border-radius:6px;font:700 28px var(--ui)}
 #plist button.q{border:0;background:none;text-align:right;padding-right:10px;font:700 30px var(--ui);font-stretch:75%;color:#fff}
 #plist button.p{background:var(--gold);color:var(--bg)}
+.backup{display:block;width:100%;border:0;border-radius:0;background:#b3261e;color:#fff;font:600 16px/1.3 var(--ui);padding:12px max(16px,4vw);text-align:left;min-height:50px}
+#plist li.unk{background:#b3261e33;box-shadow:inset 4px 0 #e5534b}
+#plist li.unk .chip{background:#e5534b;color:#fff}
 #plist li.flash{animation:fl .7s}
 /* camera */
 .flash{animation:fl .6s}
@@ -144,6 +147,7 @@ dialog::backdrop{background:#000b}
       <button type="button" id="barWho"><span>Erfasser</span> <b id="bWho">–</b></button>
       <span class="bq"><span>Menge</span> <b id="bQty">0</b></span>
     </div>
+    <button type="button" id="backup" class="backup hide"></button>
     <datalist id="areas"></datalist>
     <div id="cam" class="off">
       <video id="video" playsinline muted autoplay></video>

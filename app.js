@@ -98,10 +98,17 @@ async function scanned(raw, fromCam) {
   const cur = counts.get(id), prev = cur ? cur.qty : 0;
   let next = prev + 1;
   beep(!!a || master.size === 0);
+  // not in the article master: probably a misread or a foreign label, so count it only when confirmed
+  if (unknown(a) && me.mode !== 'ask') {
+    busy = true;
+    const ok = await ask('Unbekannter Barcode', `${code} steht nicht im Artikelstamm. Bitte Etikett prüfen. Trotzdem zählen?`);
+    busy = false; holdCam(raw, fromCam);
+    if (!ok) { if (!fromCam) $('#scan').focus(); return; }
+  }
   if (me.mode === 'ask') {
     busy = true;
-    const q = await ask(a ? a.n || a.a || code : code, (unknown(a) ? 'Unbekannter Barcode. ' : '') + 'Wie viele Stück dazuzählen?', 1);
-    busy = false;
+    const q = await ask(a ? a.n || a.a || code : code, (unknown(a) ? 'Unbekannter Barcode, bitte Etikett prüfen. ' : '') + 'Wie viele Stück dazuzählen?', 1);
+    busy = false; holdCam(raw, fromCam);
     if (q == null || isNaN(q)) { if (!fromCam) $('#scan').focus(); return; }
     next = prev + q;
   }
@@ -284,6 +291,25 @@ function seen(code) {
   scanned(code, true);
 }
 
+// after a dialog: the same barcode still in front of the camera must not count again
+function holdCam(raw, fromCam) { if (fromCam) { lastCode = raw; lastSeen = performance.now(); tapAt = 0; } }
+
+/* ---------- backup reminder ---------- */
+// counts live only on this phone until they are sent, so remind every 30 minutes
+const REMIND = 30 * 60e3;
+function unsent() { const s = me.sentAt || 0; return rows().filter(d => d.dev === me.dev && d.ts > s); }
+function renderBackup() {
+  const u = unsent(), b = $('#backup');
+  if (!u.length) { b.classList.add('hide'); return; }
+  const since = Math.min(...u.map(d => d.ts)), min = Math.round((Date.now() - since) / 60e3);
+  b.classList.toggle('hide', Date.now() - since < REMIND);
+  b.textContent = `Seit ${min} Min. nicht gesichert (${fmt(u.reduce((t, d) => t + d.qty, 0))} Stück). Hier tippen: Zwischenstand senden`;
+}
+async function sendMine() {
+  const ok = await share(`Inventur_${myName().replace(/[^\wäöüÄÖÜß-]+/g, '_')}_${stamp()}.csv`, exportDetail(true));
+  if (ok) { me.sentAt = Date.now(); ls.set('inv.me', me); renderAll(); toast('Zwischenstand gesichert'); }
+}
+
 /* ---------- rendering ---------- */
 const rows = () => [...counts.entries()].map(([id, d]) => ({id, ...d}));
 const label = (a, ean) => a ? (a.n || a.a || ean) : ean;
@@ -295,7 +321,7 @@ function renderScan() {
   $('#bQty').textContent = fmt(r.reduce((t, d) => t + d.qty, 0));
   $('#plist').innerHTML = r.length ? r.map(d => { const a = art(d.ean), id = esc(d.id);
     const name = a ? (a.n || a.a || d.ean) : d.ean;
-    return `<li data-id="${id}"><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
+    return `<li data-id="${id}"${unknown(a) ? ' class="unk"' : ''}><div class="pn"><b>${esc(name)}${unknown(a) ? ' <span class="chip">unbekannt</span>' : ''}</b>${a && name !== d.ean ? `<small>${esc(d.ean)}</small>` : ''}</div>` +
       `<button type="button" class="q" data-q="${id}" aria-label="Menge ändern">${esc(fmt(d.qty))}</button>` +
       `<button type="button" data-m="${id}" aria-label="Eins weniger">−</button><button type="button" class="p" data-p="${id}" aria-label="Eins mehr">+</button></li>`; }).join('')
     : `<li class="empty">${area ? 'Noch nichts in Lager ' + esc(area) + ' gezählt. Kamera auf einen Barcode richten.' : 'Oben auf „Lager“ tippen und die Lager-Nr. eintragen, dann scannen.'}</li>`;
@@ -303,7 +329,10 @@ function renderScan() {
   const ar = [...new Set(rows().map(d => d.area))].sort();
   $('#areas').innerHTML = ar.map(a => `<option value="${esc(a)}">`).join('');
   const mine = rows().filter(d => d.dev === me.dev), devs = new Set(rows().map(d => d.dev)).size;
-  $('#status').textContent = `${fmt(mine.reduce((t, d) => t + d.qty, 0))} Stück gezählt` + (devs > 1 ? ` · ${devs} Geräte zusammengeführt` : '');
+  const sa = me.sentAt ? Math.round((Date.now() - me.sentAt) / 60e3) : null;
+  $('#status').textContent = `${fmt(mine.reduce((t, d) => t + d.qty, 0))} Stück gezählt` + (devs > 1 ? ` · ${devs} Geräte zusammengeführt` : '') +
+    (mine.length ? (sa == null ? ' · noch nicht gesichert' : ` · gesichert vor ${sa < 60 ? sa + ' Min.' : Math.floor(sa / 60) + ' Std.'}`) : '');
+  renderBackup();
 }
 let lLimit = 200;
 function renderList() {
@@ -407,9 +436,9 @@ function download(name, rs) {
 async function share(name, rs) {
   const file = new File([csv(rs)], name, {type: 'text/csv'});
   if (navigator.canShare && navigator.canShare({files: [file]})) {
-    try { await navigator.share({files: [file], title: name}); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.share({files: [file], title: name}); return true; } catch (e) { if (e && e.name === 'AbortError') return false; }
   }
-  download(name, rs);
+  download(name, rs); return true;
 }
 
 /* ---------- CSV import (master + merge) ---------- */
@@ -550,7 +579,11 @@ $('#ltab').addEventListener('click', async e => { const id = e.target.dataset.de
 $('#lmore').addEventListener('click', e => { if (e.target.id === 'lm') { lLimit += 500; renderList(); } });
 $('#amore').addEventListener('click', e => { if (e.target.id === 'am') { aLimit += 500; renderEval(); } });
 $('#af').onchange = renderEval; $('#as').oninput = renderEval;
-$('#exMine').onclick = () => share(`Inventur_${myName().replace(/[^\wäöüÄÖÜß-]+/g, '_')}_${stamp()}.csv`, exportDetail(true));
+$('#exMine').onclick = sendMine;
+$('#backup').onclick = sendMine;
+setInterval(() => { if (!document.hidden) renderScan(); }, 60e3);
+// ask the browser not to clear this site's data when storage runs low
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 $('#exSum').onclick = () => download(`Inventur_Summe_${stamp()}.csv`, exportSum());
 $('#exLoc').onclick = () => download(`Inventur_Lagerorte_${stamp()}.csv`, exportDetail(false));
 $('#mergefile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) await mergeFiles(fs); };

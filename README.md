@@ -18,6 +18,13 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 - Weitere Exporte als CSV für Excel (Summe je Artikel, je Lagerort)
 - Läuft nach dem ersten Öffnen **auch ohne Internet**
 
+## Sicherheit am Inventurtag
+
+- **Artikelstamm laden:** Ist er geladen, fragt die App bei jedem Barcode, den es bei uns nicht gibt (Fehllesung, fremdes Etikett), ob er wirklich gezählt werden soll. Solche Zeilen sind rot.
+- **Fehllesungen:** Code 39, Codabar und ITF haben keine Prüfziffer. Sie zählen erst, wenn zwei Kamerabilder hintereinander dasselbe lesen. Sonderzeichen werden nie angenommen.
+- **Zwischenstand senden:** Oben steht, wann zuletzt gesichert wurde. Nach 30 Minuten ohne Sicherung erscheint ein roter Hinweis. Ein Tippen darauf schickt die eigene Zählung (wie „Meine Zählung senden“).
+- Die App bittet den Browser, ihre Daten nicht von selbst zu löschen.
+
 ## Ablauf einer Inventur mit mehreren Handys
 
 1. Jedes Handy öffnet die App. Am besten im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.
