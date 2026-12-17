@@ -7,6 +7,7 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 ## Funktionen
 
 - **Live-Kamera-Scanner** (EAN-13, EAN-8, UPC, Code 128, Code 39, Code 93, Codabar, ITF) mit Taschenlampe, 2×-Zoom und Laserlinie. Die Kamera startet beim Öffnen von selbst, wenn sie zuletzt an war.
+  - Liest standardmäßig **nur unsere eigenen Etiketten** (Code 39 / Code 128). Hersteller-Barcodes (EAN, UPC) werden ignoriert. Umschaltbar unter *Einstellungen → Scanner*. Handscanner und Eintippen sind davon nicht betroffen.
   - Zählbildschirm wie bei ScanTouch: oben Lager, Erfasser und Menge (antippen zum Ändern), darunter die Liste mit − und +
   - Tipp fürs iPhone: 2× antippen und das Handy etwa 25 cm vom Barcode weg halten. Die Hauptkamera wird bei unter 15–20 cm unscharf.
   - Wahlweise **automatisch** (sobald ein Barcode im Rahmen ist) oder **beim Antippen** des Kamerabilds, wie bei ScanTouch. Beim Antippen zählt jedes Tippen +1, auch wenn derselbe Artikel im Bild bleibt.

@@ -126,7 +126,10 @@ let flashId = null;
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
 let stream = null, track = null, detector = null, zx = null, zxHard = null, wasm = false, loopT = 0, torchOn = false;
 // zxing-cpp (WebAssembly): much better than zxing-js, used where the browser has no BarcodeDetector (iPhone)
-const WF = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 'Codabar', 'ITF'];
+const WF_ALL = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 'Codabar', 'ITF'];
+// our own shelf labels are Code 39 / Code 128; manufacturer barcodes (EAN, UPC) are ignored unless switched on
+const WF_OWN = ['Code128', 'Code39'];
+const ownOnly = () => me.own !== '0';
 let lastCode = '', lastSeen = 0;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
 
@@ -158,8 +161,8 @@ async function camStart(auto) {
   if (!detector && 'BarcodeDetector' in window) {
     try {
       const sup = await BarcodeDetector.getSupportedFormats();
-      const f = FORMATS.filter(x => sup.includes(x));
-      if (f.includes('ean_13')) detector = new BarcodeDetector({formats: f});
+      const f = FORMATS.filter(x => sup.includes(x) && (!ownOnly() || /^code_/.test(x)));
+      if (f.includes('code_39')) detector = new BarcodeDetector({formats: f});
     } catch (e) {}
   }
   if (!detector && !wasm && window.ZXingWASM) {
@@ -170,7 +173,7 @@ async function camStart(auto) {
   }
   if (!detector && !wasm && !zx && window.ZXing) {
     const Z = window.ZXing, hints = new Map();
-    const B = Z.BarcodeFormat, fm = [B.EAN_13, B.EAN_8, B.UPC_A, B.UPC_E, B.CODE_128, B.CODE_39];
+    const B = Z.BarcodeFormat, fm = ownOnly() ? [B.CODE_128, B.CODE_39] : [B.EAN_13, B.EAN_8, B.UPC_A, B.UPC_E, B.CODE_128, B.CODE_39];
     // live frames: fast mode (a frame without a barcode costs ~30 ms instead of ~900 ms with TRY_HARDER)
     const h1 = new Map(); h1.set(Z.DecodeHintType.POSSIBLE_FORMATS, fm);
     zx = new Z.MultiFormatReader(); zx.setHints(h1);
@@ -229,7 +232,7 @@ async function grab(own, full) {
     if (detector) { const r = await detector.detect(c); return r.length && plain(r[0].rawValue) ? r[0].rawValue : null; }
     if (wasm) {
       const r = await ZXingWASM.readBarcodes(g.getImageData(0, 0, c.width, c.height),
-        {formats: WF, tryHarder: !!own, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1, tryCode39ExtendedMode: false});
+        {formats: ownOnly() ? WF_OWN : WF_ALL, tryHarder: !!own, tryInvert: !!own, tryRotate: !!own, maxNumberOfSymbols: 1, tryCode39ExtendedMode: false});
       if (!r.length || r[0].isValid === false || !plain(r[0].text)) return null;
       const t = r[0].text, now = performance.now();
       // Code 39, Codabar and ITF carry no check digit: a smudged bar gives a wrong number.
@@ -251,6 +254,12 @@ const TAP_MSG = 'Barcode auf die Linie halten, dann aufs Bild tippen', AUTO_MSG 
 function camModeUI() {
   const tap = me.cam === 'tap';
   $('#tapBtn').setAttribute('aria-pressed', String(tap)); $('#camMode').value = me.cam;
+$('#ownOnly').value = ownOnly() ? '1' : '0';
+$('#ownOnly').onchange = () => {
+  me.own = $('#ownOnly').value; ls.set('inv.me', me);
+  detector = null; zx = zxHard = null; // rebuilt with the new formats when the camera starts again
+  if (stream) { camStop(); camAuto(); }
+};
   $('#cam').classList.toggle('tap', tap); $('#cam').classList.remove('ready');
   $('#cammsg').textContent = tap ? TAP_MSG : AUTO_MSG;
 }
