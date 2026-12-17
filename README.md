@@ -29,7 +29,7 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
 
 1. Jedes Handy öffnet die App. Am besten im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.
 2. *Einstellungen*: Erfasser-Nr. eintragen (wie bei ScanTouch, z. B. `019`). Filiale, Risiko und nächste Belegnummer prüfen.
-3. *Artikelstamm* (optional): CSV-Export aus der Warenwirtschaft laden, dann zeigt die App Artikelnamen und Soll/Ist. Für den ShopMaster-Export nicht nötig.
+3. *Einstellungen → Artikelstamm* (optional, aber empfohlen): CSV-Export aus der Warenwirtschaft laden, dann zeigt die App Artikelnamen und Soll/Ist. Für den ShopMaster-Export nicht nötig.
 4. *Zählen*: Lager-Nr. eintragen (z. B. `401`), „Kamera-Scanner starten“, Artikel scannen.
 5. Am Ende tippt jedes Handy unter *Auswertung & Export* auf **„Meine Zählung senden“** und schickt die Datei an ein Gerät, z. B. per Mail an den PC.
 6. Dort die App öffnen und unter *Auswertung & Export* alle Dateien bei „Zählungen der anderen Handys zusammenführen“ auswählen. Eine Datei doppelt einzulesen zählt nicht doppelt.

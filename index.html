@@ -141,7 +141,6 @@ dialog::backdrop{background:#000b}
   <button role="tab" data-t="zaehlen" aria-selected="true">Zählen</button>
   <button role="tab" data-t="liste">Erfasst</button>
   <button role="tab" data-t="auswertung">Auswertung &amp; Export</button>
-  <button role="tab" data-t="stamm">Artikelstamm</button>
   <button role="tab" data-t="setup">Einstellungen</button>
 </nav>
 <main>
@@ -210,25 +209,6 @@ dialog::backdrop{background:#000b}
   <p class="st" id="amore"></p>
 </section>
 
-<section id="stamm">
-  <div class="card">
-    <h2>Artikelstamm laden</h2>
-    <p>CSV-Export aus der Warenwirtschaft (z. B. ShopMaster) wählen. Nötig ist nur die Spalte mit dem Barcode, Artikelnummer, Bezeichnung und Bestand machen die Auswertung schöner. Trennzeichen und Umlaute werden automatisch erkannt. Der Artikelstamm muss auf jedem Handy einmal geladen werden.</p>
-    <input type="file" id="mfile" accept=".csv,.txt,text/csv,text/plain">
-    <div id="map" class="hide" style="margin-top:14px">
-      <div class="row">
-        <div><label for="cE">Barcode / EAN</label><select id="cE"></select></div>
-        <div><label for="cA">Artikelnummer</label><select id="cA"></select></div>
-        <div><label for="cN">Bezeichnung</label><select id="cN"></select></div>
-        <div><label for="cS">Bestand (Soll)</label><select id="cS"></select></div>
-      </div>
-      <p class="st" id="mprev"></p>
-      <button type="button" class="pri" id="mgo">Artikelstamm übernehmen</button>
-    </div>
-  </div>
-  <div class="card"><h2>Aktuell geladen</h2><p id="minfo"></p></div>
-</section>
-
 <section id="setup">
   <div class="card">
     <h2>Dieses Gerät</h2>
@@ -257,6 +237,22 @@ dialog::backdrop{background:#000b}
         <select id="beepOn"><option value="1">An</option><option value="0">Aus</option></select></div>
     </div>
     <p class="st">Den Antippen-Modus könnt ihr auch direkt im Kamerabild mit dem Finger-Symbol umschalten.</p>
+  </div>
+  <div class="card">
+    <h2>Artikelstamm (für den Schutz vor Fehllesungen)</h2>
+    <p>CSV-Export aus der Warenwirtschaft (z. B. ShopMaster) wählen. Nötig ist nur die Spalte mit dem Barcode, Artikelnummer, Bezeichnung und Bestand machen die Auswertung schöner. Trennzeichen und Umlaute werden automatisch erkannt. Der Artikelstamm muss auf jedem Handy einmal geladen werden.</p>
+    <input type="file" id="mfile" accept=".csv,.txt,text/csv,text/plain">
+    <div id="map" class="hide" style="margin-top:14px">
+      <div class="row">
+        <div><label for="cE">Barcode / EAN</label><select id="cE"></select></div>
+        <div><label for="cA">Artikelnummer</label><select id="cA"></select></div>
+        <div><label for="cN">Bezeichnung</label><select id="cN"></select></div>
+        <div><label for="cS">Bestand (Soll)</label><select id="cS"></select></div>
+      </div>
+      <p class="st" id="mprev"></p>
+      <button type="button" class="pri" id="mgo">Artikelstamm übernehmen</button>
+    </div>
+    <p class="st" id="minfo" style="margin-top:14px"></p>
   </div>
   <div class="card">
     <h2>Neue Inventur</h2>
