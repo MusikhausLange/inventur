@@ -130,7 +130,6 @@ const WF_ALL = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 
 // our own shelf labels are Code 39 / Code 128; manufacturer barcodes (EAN, UPC) are ignored unless switched on
 const WF_OWN = ['Code128', 'Code39'];
 const ownOnly = () => me.own !== '0';
-let lastCode = '', lastSeen = 0;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
 
 let starting = false;
@@ -208,9 +207,10 @@ async function setZoom(on) {
 function camAuto() { if (me.camOn && $('#zaehlen').classList.contains('on') && !document.hidden) camStart(true); }
 // Read a barcode from exactly the part of the picture inside the aiming frame
 // (the video is shown with object-fit: cover, so map screen pixels to video pixels).
-// own: a tap, search the whole frame thoroughly. full: whole frame, quick search.
-// Otherwise only a strip around the gold line (about 8× faster, so many more frames per second).
-let frameNo = 0, pend = '', pendAt = 0;
+// Only a strip around the gold line is read, like the laser line of a hand scanner: a neighbouring
+// label above or below is never counted by mistake, and it is about 8× faster than the whole frame.
+// own: a tap, search a slightly wider strip thoroughly. full: the whole frame.
+let pend = '', pendAt = 0;
 // article barcodes hold only letters, digits, '-' and '.'; anything else is a misread
 const plain = t => /^[0-9A-Za-z.\-]+$/.test(t);
 async function grab(own, full) {
@@ -221,7 +221,7 @@ async function grab(own, full) {
   const ox = (vr.width - v.videoWidth * s) / 2, oy = (vr.height - v.videoHeight * s) / 2;
   let sx = (ar.left - vr.left - ox) / s, sy = (ar.top - vr.top - oy) / s, sw = ar.width / s, sh = ar.height / s;
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
-  if (!own && !full && wasm) { const h = sh * 0.35; sy += (sh - h) / 2; sh = h; }
+  if (!full) { const h = sh * (own ? 0.5 : 0.35); sy += (sh - h) / 2; sh = h; }
   if (sw < 10 || sh < 10) return null;
   const c = own ? document.createElement('canvas') : cv, g = own ? c.getContext('2d') : cx;
   const k = Math.min(1, (wasm ? (full ? 1280 : 1600) : own ? 1000 : 720) / sw);
@@ -266,7 +266,8 @@ $('#ownOnly').onchange = () => {
 let loopGen = 0;
 async function loop(gen) {
   if (!stream || gen !== loopGen) return;
-  const code = busy ? null : await grab(false, ++frameNo % 4 === 0);
+  // live frames: only the strip around the gold line, so a neighbouring label is never counted by mistake
+  const code = busy ? null : await grab(false, false);
   const now = performance.now();
   if (me.cam === 'tap') {
     if (code) {
@@ -290,18 +291,22 @@ async function camTap(e) {
   $('#cammsg').textContent = 'Erfasst: ' + code;
   scanned(code, true);
 }
+// when each barcode was last read. Remembering every code (not just the last one) matters:
+// two labels side by side can be read alternately, and each switch used to count again.
+const seenAt = new Map();
 function seen(code) {
-  const now = performance.now();
-  // same barcode still in view: don't count again. Moving away and back counts again.
-  if (code === lastCode && now - lastSeen < 600) { lastSeen = now; return; }
-  lastCode = code; lastSeen = now;
+  const now = performance.now(), t = seenAt.get(code);
+  seenAt.set(code, now);
+  if (seenAt.size > 50) for (const [k, v] of seenAt) if (now - v > 5000) seenAt.delete(k);
+  // still in view (read again within 800 ms): don't count again. Taking it away and back counts again.
+  if (t && now - t < 800) return;
   const cam = $('#cam'); cam.classList.add('hit'); setTimeout(() => cam.classList.remove('hit'), 350);
   $('#cammsg').textContent = 'Erkannt: ' + code;
   scanned(code, true);
 }
 
 // after a dialog: the same barcode still in front of the camera must not count again
-function holdCam(raw, fromCam) { if (fromCam) { lastCode = raw; lastSeen = performance.now(); tapAt = 0; } }
+function holdCam(raw, fromCam) { if (fromCam) { seenAt.set(raw, performance.now()); tapAt = 0; } }
 
 /* ---------- backup reminder ---------- */
 // counts live only on this phone until they are sent, so remind every 30 minutes
