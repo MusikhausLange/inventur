@@ -12,7 +12,9 @@ const norm = s => String(s ?? '').trim();
 let me = ls.get('inv.me', null);
 if (!me) { me = {dev: Math.random().toString(36).slice(2, 10), who: '', area: '', mode: '1', beep: '1'}; ls.set('inv.me', me); }
 if (me.beep == null) me.beep = '1';
-if (me.cam == null) me.cam = 'auto';
+// tap mode is the standard: every tap counts exactly once. Switched once on every phone (December 2026),
+// anyone can still choose "automatisch" afterwards.
+if (me.cam == null || me.tapStd !== 1) { me.cam = 'tap'; me.tapStd = 1; ls.set('inv.me', me); }
 if (me.filiale == null) Object.assign(me, {filiale: '123', risiko: '123', beleg: '98'});
 let counts = new Map(ls.get('inv.counts', []));   // id -> {ean, area, qty, who, dev, ts}
 let master = new Map();                            // ean -> {a, n, s}

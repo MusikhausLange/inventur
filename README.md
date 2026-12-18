@@ -10,7 +10,7 @@ Inventur-App fürs Handy, läuft im Browser, ohne Installation aus dem App Store
   - Liest standardmäßig **nur unsere eigenen Etiketten** (Code 39 / Code 128). Hersteller-Barcodes (EAN, UPC) werden ignoriert. Umschaltbar unter *Einstellungen → Scanner*. Handscanner und Eintippen sind davon nicht betroffen.
   - Zählbildschirm wie bei ScanTouch: oben Lager, Erfasser und Menge (antippen zum Ändern), darunter die Liste mit − und +
   - Tipp fürs iPhone: 2× antippen und das Handy etwa 25 cm vom Barcode weg halten. Die Hauptkamera wird bei unter 15–20 cm unscharf.
-  - Wahlweise **automatisch** (sobald ein Barcode im Rahmen ist) oder **beim Antippen** des Kamerabilds, wie bei ScanTouch. Beim Antippen zählt jedes Tippen +1, auch wenn derselbe Artikel im Bild bleibt.
+  - Standard ist **beim Antippen** des Kamerabilds: jedes Tippen zählt genau 1, ohne Tippen zählt nichts. Wahlweise **automatisch** (sobald ein Barcode auf der Linie ist); dort kann ein wackelndes Etikett doppelt oder ein schnell folgendes gleiches Teil gar nicht gezählt werden.
 - **Bluetooth-/USB-Handscanner** funktionieren auch: einfach koppeln und scannen
 - Zählen **je Lagerort**, wahlweise +1 pro Scan oder Menge eingeben, Rückgängig, Korrektur mit +/−
 - **Artikelstamm** als CSV laden (z. B. ShopMaster-Export), Spalten werden automatisch erkannt
